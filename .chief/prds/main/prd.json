@@ -1,6 +1,6 @@
 {
   "project": "Agent-Native Change-Set Source Control POC",
-  "description": "Git and Git-hosting platforms record file states and commit history effectively, but they do not directly represent the information parallel coding agents need to coordinate: intent, active ownership, overlapping work, automatic checkpoints, dependencies, validation evidence, and readiness for review. Agents currently interact with source control through human-oriented command-line workflows — branches, staging areas, terminal output — and conflicts are discovered late.",
+  "description": "Git and Git-hosting platforms record file states and commit history effectively, but they do not directly represent the information parallel coding agents need to coordinate: intent, active ownership, overlapping work, automatic checkpoints, dependencies, validation evidence, and readiness for review. Agents currently interact with source control through human-oriented command-line workflows \u2014 branches, staging areas, terminal output \u2014 and conflicts are discovered late.",
   "userStories": [
     {
       "id": "US-001",
@@ -286,7 +286,8 @@
         "Overlaps are reported prominently but do not block submission under the initial (advisory) policy"
       ],
       "priority": 23,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-024",
@@ -328,7 +329,7 @@
       "description": "As a developer, I want an interactive terminal interface that renders the complete relevant state after every action, so that I can feel how the state model behaves.",
       "acceptanceCriteria": [
         "Terminal clears and re-renders after every action, showing: selected change, all active changes/intents, claims/overlaps, latest checkpoints, evidence freshness, submission eligibility, and available keyboard actions",
-        "Terminal calls only the coordination service — no business logic is duplicated in the terminal layer"
+        "Terminal calls only the coordination service \u2014 no business logic is duplicated in the terminal layer"
       ],
       "priority": 27,
       "passes": false

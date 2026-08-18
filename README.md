@@ -103,8 +103,12 @@ Early-stage POC. Implemented so far:
   review yet), then rejects when no passing evidence is attached to the
   latest checkpoint (via `getPassingCurrentEvidence` in `src/store.ts`) —
   the error names how many attached records are failed vs. stale so the
-  agent knows what to fix. Further submission gates (overlap reporting,
-  warning-vs-blocking distinctions) land in later stories and extend this
+  agent knows what to fix. The result also includes an `overlaps` list (via
+  `findAllClaimOverlaps` in `src/claims.ts`) of every active claim collision
+  involving this change set — reported on every submission response,
+  including gate rejections, since it is advisory-only coordination debt
+  that never blocks submission on its own. Distinguishing warnings from
+  blocking conditions structurally lands in a later story and extends this
   same command.
 
 ## Usage

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { attachEvidence } from "../src/commands/attach-evidence.js";
 import { beginChange } from "../src/commands/begin-change.js";
 import { checkpointChange } from "../src/commands/checkpoint-change.js";
+import { claimPaths } from "../src/commands/claim-paths.js";
 import { submitChange } from "../src/commands/submit-change.js";
 
 const execFileAsync = promisify(execFile);
@@ -146,7 +147,63 @@ describe("submitChange", () => {
 
     expect(result.ok).toBe(true);
     expect(result.errors).toEqual([]);
+    expect(result.overlaps).toEqual([]);
     expect(result.changeSet?.id).toBe(changeId);
+  });
+
+  it("reports an active overlap involving the change set without blocking submission", async () => {
+    const other = await beginChange({
+      repoPath,
+      actor: "agent-b",
+      intent: "Also touch the auth module",
+    });
+
+    await claimPaths({ repoPath, id: changeId, paths: ["src/auth.ts"] });
+    await claimPaths({ repoPath, id: other.changeSet!.id, paths: ["src/auth.ts"] });
+
+    const checkpoint = await checkpointChange({
+      repoPath,
+      id: changeId,
+      summary: "Initial checkpoint",
+    });
+    await attachEvidence({
+      repoPath,
+      id: changeId,
+      checkpointId: checkpoint.checkpoint!.id,
+      type: "test",
+      label: "unit tests",
+      outcome: "passed",
+      method: "npm test",
+    });
+
+    const result = await submitChange({ repoPath, id: changeId });
+
+    expect(result.ok).toBe(true);
+    expect(result.overlaps).toHaveLength(1);
+    expect(
+      [result.overlaps[0].changeSetAId, result.overlaps[0].changeSetBId],
+    ).toContain(changeId);
+    expect(
+      [result.overlaps[0].changeSetAId, result.overlaps[0].changeSetBId],
+    ).toContain(other.changeSet!.id);
+    expect(result.overlaps[0].overlapPath).toBe("src/auth.ts");
+  });
+
+  it("reports an overlap even when submission is rejected by an earlier gate", async () => {
+    const other = await beginChange({
+      repoPath,
+      actor: "agent-b",
+      intent: "Also touch the auth module",
+    });
+
+    await claimPaths({ repoPath, id: changeId, paths: ["src/auth.ts"] });
+    await claimPaths({ repoPath, id: other.changeSet!.id, paths: ["src/auth.ts"] });
+
+    const result = await submitChange({ repoPath, id: changeId });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/no checkpoints/i);
+    expect(result.overlaps).toHaveLength(1);
   });
 
   it("fails with a clear, recoverable error for an unknown change-set id", async () => {
