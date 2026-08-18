@@ -53,7 +53,10 @@ Early-stage POC. Implemented so far:
   claims across the repository, so concurrent work can be understood at a
   glance. Prints a human-readable view by default (actor, intent, workspace,
   and claims per change set); pass `--json` for the same information as
-  structured data.
+  structured data. The result also includes an `overlaps` list of every
+  claim collision across all active change sets — each record names both
+  change-set ids/actors and the exact overlapping path and scope, and is
+  queryable independent of which change set (if any) is currently selected.
 
 ## Usage
 

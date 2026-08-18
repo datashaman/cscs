@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { findAllClaimOverlaps, type OverlapRecord } from "../claims.js";
 import { loadChangeSets, type ChangeSetRecord } from "../store.js";
 
 export interface InspectChangeStateOptions {
@@ -11,6 +12,7 @@ export interface InspectChangeStateResult {
   ok: boolean;
   repoPath: string;
   changeSets: ChangeSetRecord[];
+  overlaps: OverlapRecord[];
   errors: string[];
 }
 
@@ -30,16 +32,17 @@ export async function inspectChangeState(
     const pathStat = await stat(repoPath);
     if (!pathStat.isDirectory()) {
       errors.push(`Path is not a directory: ${repoPath}`);
-      return { ok: false, repoPath, changeSets: [], errors };
+      return { ok: false, repoPath, changeSets: [], overlaps: [], errors };
     }
   } catch {
     errors.push(`Path does not exist: ${repoPath}`);
-    return { ok: false, repoPath, changeSets: [], errors };
+    return { ok: false, repoPath, changeSets: [], overlaps: [], errors };
   }
 
   const changeSets = await loadChangeSets(repoPath);
+  const overlaps = findAllClaimOverlaps(changeSets);
 
-  return { ok: true, repoPath, changeSets, errors };
+  return { ok: true, repoPath, changeSets, overlaps, errors };
 }
 
 /**
@@ -76,5 +79,19 @@ export function formatChangeState(result: InspectChangeStateResult): string {
     }
     lines.push("");
   }
+
+  if (result.overlaps.length === 0) {
+    lines.push("Overlaps: none");
+  } else {
+    lines.push("Overlaps:");
+    for (const overlap of result.overlaps) {
+      lines.push(
+        `  - ${overlap.changeSetAId} (${overlap.changeSetAActor}) @ ${overlap.changeSetAPath} [${overlap.changeSetAScope}]` +
+          ` <-> ${overlap.changeSetBId} (${overlap.changeSetBActor}) @ ${overlap.changeSetBPath} [${overlap.changeSetBScope}]` +
+          ` — overlap: ${overlap.overlapPath} [${overlap.overlapScope}]`,
+      );
+    }
+  }
+
   return lines.join("\n").trimEnd();
 }

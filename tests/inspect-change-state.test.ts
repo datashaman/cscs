@@ -88,6 +88,63 @@ describe("inspectChangeState", () => {
     ]);
   });
 
+  it("returns overlap records naming both change sets and the exact overlapping scope", async () => {
+    const a = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor auth",
+    });
+    await claimPaths({ repoPath, id: a.changeSet!.id, paths: ["src/auth/"] });
+
+    const b = await beginChange({
+      repoPath,
+      actor: "agent-b",
+      intent: "Fix a bug in auth",
+    });
+    await claimPaths({
+      repoPath,
+      id: b.changeSet!.id,
+      paths: ["src/auth/login.ts"],
+    });
+
+    const result = await inspectChangeState({ repoPath });
+
+    expect(result.overlaps).toEqual([
+      {
+        changeSetAId: a.changeSet!.id,
+        changeSetAActor: "agent-a",
+        changeSetAPath: "src/auth",
+        changeSetAScope: "directory",
+        changeSetBId: b.changeSet!.id,
+        changeSetBActor: "agent-b",
+        changeSetBPath: "src/auth/login.ts",
+        changeSetBScope: "file",
+        overlapPath: "src/auth/login.ts",
+        overlapScope: "file",
+      },
+    ]);
+  });
+
+  it("returns no overlap records when no claims intersect, independent of selection", async () => {
+    const a = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor auth",
+    });
+    await claimPaths({ repoPath, id: a.changeSet!.id, paths: ["src/a.ts"] });
+
+    const b = await beginChange({
+      repoPath,
+      actor: "agent-b",
+      intent: "Fix billing",
+    });
+    await claimPaths({ repoPath, id: b.changeSet!.id, paths: ["src/b.ts"] });
+
+    const result = await inspectChangeState({ repoPath });
+
+    expect(result.overlaps).toEqual([]);
+  });
+
   it("fails with a clear error when the path does not exist", async () => {
     const result = await inspectChangeState({
       repoPath: join(workDir, "does-not-exist"),
@@ -149,8 +206,53 @@ describe("formatChangeState", () => {
       ok: false,
       repoPath: "/nonexistent",
       changeSets: [],
+      overlaps: [],
       errors: ["Path does not exist: /nonexistent"],
     });
     expect(text).toBe("Error: Path does not exist: /nonexistent");
+  });
+
+  it("renders overlap records with both change sets and the overlapping scope", async () => {
+    const a = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor auth",
+    });
+    await claimPaths({ repoPath, id: a.changeSet!.id, paths: ["src/auth/"] });
+
+    const b = await beginChange({
+      repoPath,
+      actor: "agent-b",
+      intent: "Fix a bug in auth",
+    });
+    await claimPaths({
+      repoPath,
+      id: b.changeSet!.id,
+      paths: ["src/auth/login.ts"],
+    });
+
+    const result = await inspectChangeState({ repoPath });
+    const text = formatChangeState(result);
+
+    expect(text).toContain(a.changeSet!.id);
+    expect(text).toContain(b.changeSet!.id);
+    expect(text).toContain("src/auth/login.ts [file]");
+  });
+
+  it("renders a plain message when there are no overlaps", async () => {
+    const begun = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+    });
+    await claimPaths({
+      repoPath,
+      id: begun.changeSet!.id,
+      paths: ["src/auth.ts"],
+    });
+
+    const result = await inspectChangeState({ repoPath });
+    const text = formatChangeState(result);
+    expect(text).toContain("Overlaps: none");
   });
 });

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { claimsOverlap, findClaimOverlaps } from "../src/claims.js";
+import {
+  claimsOverlap,
+  findAllClaimOverlaps,
+  findClaimOverlaps,
+} from "../src/claims.js";
 
 describe("claimsOverlap", () => {
   it("treats identical paths as overlapping regardless of scope", () => {
@@ -117,6 +121,59 @@ describe("findClaimOverlaps", () => {
       { path: "src/a.ts", scope: "file" },
       [{ id: "cs-2", actor: "agent-b", claims: [{ path: "src/b.ts", scope: "file" }] }],
     );
+
+    expect(overlaps).toEqual([]);
+  });
+});
+
+describe("findAllClaimOverlaps", () => {
+  it("returns a symmetric record naming both change sets and the exact overlapping scope", () => {
+    const overlaps = findAllClaimOverlaps([
+      {
+        id: "cs-1",
+        actor: "agent-a",
+        claims: [{ path: "src/utils", scope: "directory" }],
+      },
+      {
+        id: "cs-2",
+        actor: "agent-b",
+        claims: [{ path: "src/utils/helpers.ts", scope: "file" }],
+      },
+    ]);
+
+    expect(overlaps).toEqual([
+      {
+        changeSetAId: "cs-1",
+        changeSetAActor: "agent-a",
+        changeSetAPath: "src/utils",
+        changeSetAScope: "directory",
+        changeSetBId: "cs-2",
+        changeSetBActor: "agent-b",
+        changeSetBPath: "src/utils/helpers.ts",
+        changeSetBScope: "file",
+        overlapPath: "src/utils/helpers.ts",
+        overlapScope: "file",
+      },
+    ]);
+  });
+
+  it("reports each overlapping pair once, regardless of how many change sets are involved", () => {
+    const overlaps = findAllClaimOverlaps([
+      { id: "cs-1", actor: "a", claims: [{ path: "src/a.ts", scope: "file" }] },
+      { id: "cs-2", actor: "b", claims: [{ path: "src/b.ts", scope: "file" }] },
+      { id: "cs-3", actor: "c", claims: [{ path: "src/a.ts", scope: "file" }] },
+    ]);
+
+    expect(overlaps).toHaveLength(1);
+    expect(overlaps[0].changeSetAId).toBe("cs-1");
+    expect(overlaps[0].changeSetBId).toBe("cs-3");
+  });
+
+  it("is queryable independent of any single selected change set", () => {
+    const overlaps = findAllClaimOverlaps([
+      { id: "cs-1", actor: "a", claims: [{ path: "src/a.ts", scope: "file" }] },
+      { id: "cs-2", actor: "b", claims: [{ path: "src/b.ts", scope: "file" }] },
+    ]);
 
     expect(overlaps).toEqual([]);
   });

@@ -154,6 +154,88 @@ export interface OtherChangeSetClaims {
 }
 
 /**
+ * A repository-wide overlap record naming both sides of a claim collision
+ * symmetrically (unlike `ClaimOverlap`, which is scoped to "self" vs.
+ * "other" for a single change set's claim submission). Queryable on its own
+ * via `findAllClaimOverlaps`, independent of which change set a caller has
+ * currently selected.
+ */
+export interface OverlapRecord {
+  changeSetAId: string;
+  changeSetAActor: string;
+  changeSetAPath: string;
+  changeSetAScope: ClaimScope;
+  changeSetBId: string;
+  changeSetBActor: string;
+  changeSetBPath: string;
+  changeSetBScope: ClaimScope;
+  overlapPath: string;
+  overlapScope: ClaimScope;
+}
+
+/**
+ * The exact scope of the intersection between two overlapping claims: the
+ * more specific (deeper) of the two paths, since that is the precise region
+ * both change sets are contending over.
+ */
+function overlapRegion(
+  a: ClaimScopeInput,
+  b: ClaimScopeInput,
+): { path: string; scope: ClaimScope } {
+  if (a.path === b.path) {
+    return {
+      path: a.path,
+      scope: a.scope === "file" || b.scope === "file" ? "file" : "directory",
+    };
+  }
+  if (a.scope === "directory" && isPathOrDescendant(b.path, a.path)) {
+    return { path: b.path, scope: b.scope };
+  }
+  return { path: a.path, scope: a.scope };
+}
+
+/**
+ * Finds every pairwise claim overlap across all given change sets, each
+ * reported once with both change-set ids/actors and the exact overlapping
+ * path scope. Independent of any single "current" change set — callers pass
+ * every change set they want considered (typically all active ones).
+ */
+export function findAllClaimOverlaps(
+  changeSets: OtherChangeSetClaims[],
+): OverlapRecord[] {
+  const overlaps: OverlapRecord[] = [];
+  for (let i = 0; i < changeSets.length; i++) {
+    for (let j = i + 1; j < changeSets.length; j++) {
+      const a = changeSets[i];
+      const b = changeSets[j];
+      for (const claimA of a.claims) {
+        for (const claimB of b.claims) {
+          if (claimsOverlap(claimA, claimB)) {
+            const { path: overlapPath, scope: overlapScope } = overlapRegion(
+              claimA,
+              claimB,
+            );
+            overlaps.push({
+              changeSetAId: a.id,
+              changeSetAActor: a.actor,
+              changeSetAPath: claimA.path,
+              changeSetAScope: claimA.scope,
+              changeSetBId: b.id,
+              changeSetBActor: b.actor,
+              changeSetBPath: claimB.path,
+              changeSetBScope: claimB.scope,
+              overlapPath,
+              overlapScope,
+            });
+          }
+        }
+      }
+    }
+  }
+  return overlaps;
+}
+
+/**
  * Finds every existing claim, across the given other change sets, that
  * intersects `claim`. Callers are expected to have already excluded the
  * change set being claimed for (self-overlaps are not meaningful) and any
