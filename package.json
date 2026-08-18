@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Agent-Native Change-Set Source Control POC",
   "bin": {
-    "cscs": "./dist/cli.js",
+    "cscs": "./dist/src/cli.js",
     "cscs-mcp": "./dist/src/mcp-cli.js"
   },
   "scripts": {
