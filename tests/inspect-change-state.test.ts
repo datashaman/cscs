@@ -14,6 +14,7 @@ import {
   formatChangeState,
   inspectChangeState,
 } from "../src/commands/inspect-change-state.js";
+import { coordinationService } from "../src/coordination-service.js";
 import { loadChangeSets, saveChangeSets } from "../src/store.js";
 
 const execFileAsync = promisify(execFile);
@@ -221,6 +222,22 @@ describe("inspectChangeState", () => {
     expect(terminal).toContain(`Dependencies:\n    - ${dependency.changeSet!.id}`);
     expect(terminal).toContain("Conflicts:");
     expect(terminal).toContain("overlap: src/auth/login.ts [file]");
+
+    const coordinated = await coordinationService.inspect(repoPath, reviewedId);
+    expect(coordinated.selectedChangeId).toBe(reviewedId);
+    expect(coordinated.selectedChange?.latestCheckpoint?.id).toBe(
+      checkpoint.checkpoint!.id,
+    );
+    expect(coordinated.selectedChange?.evidence[0].freshness).toBe(
+      "passing-current",
+    );
+    expect(coordinated.selectedChange?.submission.eligible).toBe(true);
+    expect(coordinated.selectedChange?.submission.conditions).toEqual([
+      expect.objectContaining({
+        severity: "advisory",
+        code: "unresolved-overlap",
+      }),
+    ]);
   });
 
   it("fails with a clear error when the path does not exist", async () => {

@@ -157,7 +157,17 @@ condition generically.
 ```sh
 npm install
 npm run cli -- init /path/to/existing/git/repo
+npm run cli -- terminal /path/to/existing/git/repo
 ```
+
+The interactive terminal clears and re-renders its complete coordination view
+after navigation, refresh, and submission actions. It shows the selected
+change, every active actor/intent and claim, repository overlaps, each change's
+latest checkpoint, evidence freshness, submission eligibility, and the
+available keyboard actions. Use arrow keys or `j`/`k` to select, `s` to submit,
+`r` to refresh, and `q` to quit. The terminal is a thin adapter over
+`CoordinationService`; it does not load stored state or evaluate domain policy
+itself.
 
 ## Prototype data
 

@@ -1,0 +1,75 @@
+import { inspectChangeState } from "./commands/inspect-change-state.js";
+import {
+  evaluateSubmissionEligibility,
+  submitChange,
+  type SubmissionCondition,
+  type SubmitChangeResult,
+} from "./commands/submit-change.js";
+import type { OverlapRecord } from "./claims.js";
+import type { ChangeSetReviewSummary } from "./review-summary.js";
+
+export interface CoordinatedChange extends ChangeSetReviewSummary {
+  latestCheckpoint?: ChangeSetReviewSummary["checkpointHistory"][number];
+  submission: {
+    eligible: boolean;
+    conditions: SubmissionCondition[];
+  };
+}
+
+export interface CoordinationState {
+  ok: boolean;
+  repoPath: string;
+  selectedChangeId?: string;
+  selectedChange?: CoordinatedChange;
+  activeChanges: CoordinatedChange[];
+  overlaps: OverlapRecord[];
+  errors: string[];
+}
+
+export interface CoordinationService {
+  inspect(repoPath: string, selectedChangeId?: string): Promise<CoordinationState>;
+  submit(repoPath: string, id: string): Promise<SubmitChangeResult>;
+}
+
+/** Canonical application boundary shared by terminal and future MCP adapters. */
+export const coordinationService: CoordinationService = {
+  async inspect(repoPath, selectedChangeId) {
+    const result = await inspectChangeState({ repoPath });
+    const activeChanges = result.summaries.map((summary) => {
+      const changeSet = result.changeSets.find((item) => item.id === summary.id)!;
+      const eligibility = evaluateSubmissionEligibility(
+        changeSet,
+        result.changeSets,
+      );
+      return {
+        ...summary,
+        latestCheckpoint: summary.checkpointHistory.at(-1),
+        submission: {
+          eligible: eligibility.eligible,
+          conditions: eligibility.conditions,
+        },
+      };
+    });
+    const resolvedSelectedId = activeChanges.some(
+      (change) => change.id === selectedChangeId,
+    )
+      ? selectedChangeId
+      : activeChanges[0]?.id;
+
+    return {
+      ok: result.ok,
+      repoPath: result.repoPath,
+      selectedChangeId: resolvedSelectedId,
+      selectedChange: activeChanges.find(
+        (change) => change.id === resolvedSelectedId,
+      ),
+      activeChanges,
+      overlaps: result.overlaps,
+      errors: result.errors,
+    };
+  },
+
+  submit(repoPath, id) {
+    return submitChange({ repoPath, id });
+  },
+};

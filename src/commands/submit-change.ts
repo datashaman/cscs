@@ -46,6 +46,78 @@ export interface SubmitChangeResult {
   errors: string[];
 }
 
+export interface SubmissionEligibility {
+  eligible: boolean;
+  overlaps: OverlapRecord[];
+  conditions: SubmissionCondition[];
+}
+
+/**
+ * Pure submission-policy evaluation shared by submission and read-only
+ * coordination views. Keeping this here ensures interfaces can display the
+ * gate without attempting an export or recreating its business rules.
+ */
+export function evaluateSubmissionEligibility(
+  changeSet: ChangeSetRecord,
+  changeSets: ChangeSetRecord[],
+): SubmissionEligibility {
+  const overlaps = findAllClaimOverlaps(changeSets).filter(
+    (overlap) =>
+      overlap.changeSetAId === changeSet.id ||
+      overlap.changeSetBId === changeSet.id,
+  );
+  const conditions: SubmissionCondition[] = overlaps.map((overlap) => {
+    const otherId =
+      overlap.changeSetAId === changeSet.id
+        ? overlap.changeSetBId
+        : overlap.changeSetAId;
+    const otherActor =
+      overlap.changeSetAId === changeSet.id
+        ? overlap.changeSetBActor
+        : overlap.changeSetAActor;
+    return {
+      severity: "advisory",
+      code: "unresolved-overlap",
+      message: `Claim on ${overlap.overlapPath} overlaps change set ${otherId} (${otherActor}).`,
+    };
+  });
+
+  if (changeSet.checkpoints.length === 0) {
+    conditions.unshift({
+      severity: "blocking",
+      code: "no-checkpoints",
+      message: `Change set ${changeSet.id} has no checkpoints. Capture a checkpoint with checkpoint_change before submitting.`,
+    });
+  } else if (getPassingCurrentEvidence(changeSet).length === 0) {
+    let message: string;
+    if (changeSet.evidence.length === 0) {
+      message = `Change set ${changeSet.id} has no evidence attached. Attach passing evidence with attach_evidence before submitting.`;
+    } else {
+      const staleCount = changeSet.evidence.filter(
+        (e) => classifyEvidenceFreshness(changeSet, e) === "stale",
+      ).length;
+      const failedCount = changeSet.evidence.filter(
+        (e) => classifyEvidenceFreshness(changeSet, e) === "failed",
+      ).length;
+      const parts: string[] = [];
+      if (failedCount > 0) parts.push(`${failedCount} failed`);
+      if (staleCount > 0) parts.push(`${staleCount} stale`);
+      message = `Change set ${changeSet.id} has no passing evidence attached to the latest checkpoint (${parts.join(", ")}). Attach fresh passing evidence with attach_evidence before submitting.`;
+    }
+    conditions.unshift({
+      severity: "blocking",
+      code: "no-passing-evidence",
+      message,
+    });
+  }
+
+  return {
+    eligible: !conditions.some((condition) => condition.severity === "blocking"),
+    overlaps,
+    conditions,
+  };
+}
+
 export async function submitChange(
   options: SubmitChangeOptions,
 ): Promise<SubmitChangeResult> {
@@ -82,43 +154,19 @@ export async function submitChange(
     return { ok: false, repoPath, id, overlaps: [], conditions: [], errors };
   }
 
-  const conditions: SubmissionCondition[] = [];
-
-  // Active overlaps involving this change set are surfaced on every
-  // submission response (including gate rejections below), since they are
-  // coordination debt independent of whether submission itself succeeds.
-  // They are always advisory: overlapping claims never block submission on
-  // their own, per this POC's deliberate, revisitable policy (see README).
-  const overlaps = findAllClaimOverlaps(changeSets).filter(
-    (o) => o.changeSetAId === id || o.changeSetBId === id,
-  );
+  const eligibility = evaluateSubmissionEligibility(changeSet, changeSets);
+  const { overlaps, conditions } = eligibility;
   const summary = buildReviewSummary(changeSet, overlaps);
-  for (const overlap of overlaps) {
-    const otherId =
-      overlap.changeSetAId === id ? overlap.changeSetBId : overlap.changeSetAId;
-    const otherActor =
-      overlap.changeSetAId === id
-        ? overlap.changeSetBActor
-        : overlap.changeSetAActor;
-    conditions.push({
-      severity: "advisory",
-      code: "unresolved-overlap",
-      message: `Claim on ${overlap.overlapPath} overlaps change set ${otherId} (${otherActor}).`,
-    });
-  }
 
   // Reject before any Git-compatible export is attempted: submitting with
   // zero checkpoints means there is nothing recoverable to review. Missing
   // checkpoints and missing/failed/stale evidence are both blocking, per
   // this POC's deliberate, revisitable policy (see README).
   if (changeSet.checkpoints.length === 0) {
-    const message = `Change set ${id} has no checkpoints. Capture a checkpoint with checkpoint_change before submitting.`;
+    const message = conditions.find(
+      (condition) => condition.code === "no-checkpoints",
+    )!.message;
     errors.push(message);
-    conditions.unshift({
-      severity: "blocking",
-      code: "no-checkpoints",
-      message,
-    });
     return {
       ok: false,
       repoPath,
@@ -134,31 +182,10 @@ export async function submitChange(
   // Reject when no current, passing evidence backs the latest checkpoint:
   // stale or failed evidence must not silently approve newer/unvalidated code.
   if (getPassingCurrentEvidence(changeSet).length === 0) {
-    let message: string;
-    if (changeSet.evidence.length === 0) {
-      message = `Change set ${id} has no evidence attached. Attach passing evidence with attach_evidence before submitting.`;
-    } else {
-      const staleCount = changeSet.evidence.filter(
-        (e) => classifyEvidenceFreshness(changeSet, e) === "stale",
-      ).length;
-      const failedCount = changeSet.evidence.filter(
-        (e) => classifyEvidenceFreshness(changeSet, e) === "failed",
-      ).length;
-      const parts: string[] = [];
-      if (failedCount > 0) {
-        parts.push(`${failedCount} failed`);
-      }
-      if (staleCount > 0) {
-        parts.push(`${staleCount} stale`);
-      }
-      message = `Change set ${id} has no passing evidence attached to the latest checkpoint (${parts.join(", ")}). Attach fresh passing evidence with attach_evidence before submitting.`;
-    }
+    const message = conditions.find(
+      (condition) => condition.code === "no-passing-evidence",
+    )!.message;
     errors.push(message);
-    conditions.unshift({
-      severity: "blocking",
-      code: "no-passing-evidence",
-      message,
-    });
     return {
       ok: false,
       repoPath,

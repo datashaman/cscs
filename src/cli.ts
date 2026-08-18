@@ -19,6 +19,7 @@ import {
   formatChangeState,
   inspectChangeState,
 } from "./commands/inspect-change-state.js";
+import { runInteractiveTerminal } from "./interactive-terminal.js";
 
 const program = new Command();
 
@@ -276,6 +277,17 @@ program
       }
     },
   );
+
+program
+  .command("terminal")
+  .description("Launch the interactive full-state coordination terminal")
+  .argument(
+    "<path>",
+    "path to the local Git repository the POC was initialized against",
+  )
+  .action(async (path: string) => {
+    await runInteractiveTerminal({ repoPath: path });
+  });
 
 program
   .command("submit-change")
