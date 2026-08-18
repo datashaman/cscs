@@ -89,7 +89,8 @@
         "No workspace information is available only via free-text terminal output"
       ],
       "priority": 7,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-008",

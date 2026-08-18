@@ -29,6 +29,12 @@ Early-stage POC. Implemented so far:
   returned from `begin-change`, so later operations can reference it
   unambiguously. Reports a clear error (including known ids) when the id
   is not found.
+- `cscs workspace <path> <id>` — returns structured JSON workspace details
+  for a change set: name, path, base revision, and the *current* Jujutsu
+  change/commit ids (queried live from that workspace, not just what was
+  recorded at creation). All workspace information is available this way
+  as structured data — none of it is only available via free-text terminal
+  output.
 
 ## Usage
 
