@@ -226,7 +226,8 @@
         "Evidence is linked to a specific checkpoint ID, not just the change set"
       ],
       "priority": 18,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-019",

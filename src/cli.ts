@@ -9,6 +9,8 @@ import { getWorkspaceDetails } from "./commands/workspace-details.js";
 import { claimPaths } from "./commands/claim-paths.js";
 import { checkpointChange } from "./commands/checkpoint-change.js";
 import { locateCheckpoint } from "./commands/locate-checkpoint.js";
+import { attachEvidence } from "./commands/attach-evidence.js";
+import { EVIDENCE_TYPES } from "./store.js";
 import {
   formatChangeState,
   inspectChangeState,
@@ -215,5 +217,60 @@ program
       process.exitCode = 1;
     }
   });
+
+program
+  .command("attach-evidence")
+  .description(
+    "Attach validation evidence (test, lint, build, security, screenshot, or manual) to a specific checkpoint",
+  )
+  .argument(
+    "<path>",
+    "path to the local Git repository the POC was initialized against",
+  )
+  .argument("<id>", "the change-set id the evidence belongs to")
+  .argument("<checkpointId>", "the checkpoint id this evidence validates")
+  .requiredOption(
+    "--type <type>",
+    `evidence type (one of: ${EVIDENCE_TYPES.join(", ")})`,
+  )
+  .requiredOption("--label <label>", "short label describing the evidence")
+  .requiredOption(
+    "--outcome <outcome>",
+    "the outcome of this validation (e.g. passed, failed)",
+  )
+  .requiredOption(
+    "--method <method>",
+    "the method or command used to produce this evidence",
+  )
+  .option("--output <output>", "concise output captured from the method/command")
+  .action(
+    async (
+      path: string,
+      id: string,
+      checkpointId: string,
+      opts: {
+        type: string;
+        label: string;
+        outcome: string;
+        method: string;
+        output?: string;
+      },
+    ) => {
+      const result = await attachEvidence({
+        repoPath: path,
+        id,
+        checkpointId,
+        type: opts.type,
+        label: opts.label,
+        outcome: opts.outcome,
+        method: opts.method,
+        output: opts.output,
+      });
+      console.log(JSON.stringify(result, null, 2));
+      if (!result.ok) {
+        process.exitCode = 1;
+      }
+    },
+  );
 
 program.parseAsync(process.argv);

@@ -100,6 +100,7 @@ describe("showChange / stable change-set ids", () => {
         workspace: { name: "duplicate", path: "/tmp/duplicate" },
         claims: [],
         checkpoints: [],
+        evidence: [],
       }),
     ).rejects.toThrow(/already exists/);
   });

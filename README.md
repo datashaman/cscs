@@ -76,6 +76,14 @@ Early-stage POC. Implemented so far:
   so this keeps working even after the underlying commit has been rewritten.
   Returns the checkpoint's current commit id and a `rewritten` flag
   indicating whether it differs from the commit id recorded at capture time.
+- `cscs attach-evidence <path> <id> <checkpointId> --type <type> --label <label> --outcome <outcome> --method <method> [--output <output>]` —
+  attaches validation evidence to a specific checkpoint (not just the change
+  set as a whole), so readiness is machine-readable. `--type` must be one of
+  `test`, `lint`, `build`, `security`, `screenshot`, or `manual`. `--label`,
+  `--outcome`, and `--method` are required; `--output` is optional concise
+  output from the method/command and defaults to an empty string. Reports a
+  clear error (including known checkpoint ids) if the checkpoint does not
+  belong to the change set.
 
 ## Usage
 

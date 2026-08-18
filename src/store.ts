@@ -24,10 +24,32 @@ export interface CheckpointRecord {
   createdAt: string;
 }
 
+export const EVIDENCE_TYPES = [
+  "test",
+  "lint",
+  "build",
+  "security",
+  "screenshot",
+  "manual",
+] as const;
+
+export type EvidenceType = (typeof EVIDENCE_TYPES)[number];
+
+export interface EvidenceRecord {
+  id: string;
+  checkpointId: string;
+  type: EvidenceType;
+  label: string;
+  outcome: string;
+  method: string;
+  output: string;
+  createdAt: string;
+}
+
 /**
  * Persisted record for a change set. Fields are intentionally minimal for
- * now (US-004/US-006/US-008/US-014); later stories (evidence) will
- * extend this shape rather than introduce a parallel store.
+ * now (US-004/US-006/US-008/US-014/US-018); later stories will extend this
+ * shape rather than introduce a parallel store.
  */
 export interface ChangeSetRecord {
   id: string;
@@ -37,6 +59,7 @@ export interface ChangeSetRecord {
   workspace: ChangeSetWorkspace;
   claims: ClaimRecord[];
   checkpoints: CheckpointRecord[];
+  evidence: EvidenceRecord[];
 }
 
 function getChangesFilePath(repoPath: string): string {
@@ -115,6 +138,21 @@ export async function addCheckpoint(
     throw new Error(`No change set found with id ${id}.`);
   }
   changeSet.checkpoints = [...changeSet.checkpoints, checkpoint];
+  await saveChangeSets(repoPath, changeSets);
+  return changeSet;
+}
+
+export async function addEvidence(
+  repoPath: string,
+  id: string,
+  evidence: EvidenceRecord,
+): Promise<ChangeSetRecord> {
+  const changeSets = await loadChangeSets(repoPath);
+  const changeSet = changeSets.find((c) => c.id === id);
+  if (!changeSet) {
+    throw new Error(`No change set found with id ${id}.`);
+  }
+  changeSet.evidence = [...changeSet.evidence, evidence];
   await saveChangeSets(repoPath, changeSets);
   return changeSet;
 }
