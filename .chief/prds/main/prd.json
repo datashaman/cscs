@@ -178,7 +178,8 @@
         "The resulting checkpoint records the Jujutsu change ID and commit ID"
       ],
       "priority": 14,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-015",

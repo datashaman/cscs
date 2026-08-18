@@ -122,6 +122,7 @@ export async function beginChange(
       baseRevision,
     },
     claims: [],
+    checkpoints: [],
   };
 
   await addChangeSet(repoPath, changeSet);

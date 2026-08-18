@@ -7,6 +7,7 @@ import { beginChange } from "./commands/begin-change.js";
 import { showChange } from "./commands/show-change.js";
 import { getWorkspaceDetails } from "./commands/workspace-details.js";
 import { claimPaths } from "./commands/claim-paths.js";
+import { checkpointChange } from "./commands/checkpoint-change.js";
 import {
   formatChangeState,
   inspectChangeState,
@@ -158,6 +159,24 @@ program
     console.log(
       opts.json ? JSON.stringify(result, null, 2) : formatChangeState(result),
     );
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
+
+program
+  .command("checkpoint")
+  .description(
+    "Capture the current workspace state as a checkpoint, recording its Jujutsu change and commit ids",
+  )
+  .argument(
+    "<path>",
+    "path to the local Git repository the POC was initialized against",
+  )
+  .argument("<id>", "the change-set id to checkpoint")
+  .action(async (path: string, id: string) => {
+    const result = await checkpointChange({ repoPath: path, id });
+    console.log(JSON.stringify(result, null, 2));
     if (!result.ok) {
       process.exitCode = 1;
     }

@@ -98,6 +98,7 @@ describe("showChange / stable change-set ids", () => {
         createdAt: new Date().toISOString(),
         workspace: { name: "duplicate", path: "/tmp/duplicate" },
         claims: [],
+        checkpoints: [],
       }),
     ).rejects.toThrow(/already exists/);
   });
