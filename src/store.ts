@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import type { ClaimScope } from "./claims.js";
 import { getStateDir } from "./paths.js";
 
 export interface ChangeSetWorkspace {
@@ -11,6 +12,7 @@ export interface ChangeSetWorkspace {
 
 export interface ClaimRecord {
   path: string;
+  scope: ClaimScope;
   claimedAt: string;
 }
 

@@ -1,9 +1,12 @@
-import { realpath } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, normalize, relative, resolve, sep } from "node:path";
+
+export type ClaimScope = "file" | "directory";
 
 export interface ClaimPathResolution {
   ok: boolean;
   relativePath?: string;
+  scope?: ClaimScope;
   error?: string;
 }
 
@@ -11,16 +14,23 @@ export interface ClaimPathResolution {
  * Resolves and validates a single repository-relative claim path against a
  * repository root, rejecting anything that would let a claim escape the
  * repository (absolute paths, `..` traversal, or a symlink that resolves
- * outside the repository).
+ * outside the repository). Also determines whether the claim scope is a
+ * single file or a directory (and everything beneath it).
  */
 export async function resolveClaimPath(
   repoPath: string,
   rawPath: string,
 ): Promise<ClaimPathResolution> {
-  const trimmed = rawPath?.trim() ?? "";
+  // Normalize separators first so a Windows-style path or one with
+  // redundant/leading/trailing slashes compares consistently regardless of
+  // how it was written.
+  const trimmed = (rawPath?.trim() ?? "").replace(/\\/g, "/");
   if (!trimmed) {
     return { ok: false, error: "Claim path must not be empty." };
   }
+  // A trailing slash is an explicit signal that the claim targets a
+  // directory scope; capture it before `resolve`/`relative` strip it below.
+  const explicitDirectory = trimmed !== "/" && trimmed.endsWith("/");
   if (isAbsolute(trimmed)) {
     return {
       ok: false,
@@ -72,5 +82,58 @@ export async function resolveClaimPath(
   }
 
   const relativePath = relative(repoRoot, candidate).split(sep).join("/");
-  return { ok: true, relativePath };
+
+  // A directory scope is either stated explicitly (trailing slash) or
+  // discovered by checking the filesystem; a path that does not exist yet
+  // (e.g. a file to be created) defaults to file scope.
+  let scope: ClaimScope = "file";
+  if (explicitDirectory) {
+    scope = "directory";
+  } else {
+    try {
+      const candidateStat = await stat(candidate);
+      if (candidateStat.isDirectory()) {
+        scope = "directory";
+      }
+    } catch {
+      // Path does not exist yet; keep the file-scope default.
+    }
+  }
+
+  return { ok: true, relativePath, scope };
+}
+
+export interface ClaimScopeInput {
+  path: string;
+  scope: ClaimScope;
+}
+
+/**
+ * True if `descendantPath` is `ancestorDirPath` itself or nested beneath it.
+ * Both paths must already be normalized, repository-relative, forward-slash
+ * paths (as returned by `resolveClaimPath`).
+ */
+function isPathOrDescendant(descendantPath: string, ancestorDirPath: string): boolean {
+  return (
+    descendantPath === ancestorDirPath ||
+    descendantPath.startsWith(`${ancestorDirPath}/`)
+  );
+}
+
+/**
+ * Determines whether two claim scopes intersect: identical paths always
+ * overlap, and a directory claim overlaps any file or directory claim
+ * nested beneath it (in either direction).
+ */
+export function claimsOverlap(a: ClaimScopeInput, b: ClaimScopeInput): boolean {
+  if (a.path === b.path) {
+    return true;
+  }
+  if (a.scope === "directory" && isPathOrDescendant(b.path, a.path)) {
+    return true;
+  }
+  if (b.scope === "directory" && isPathOrDescendant(a.path, b.path)) {
+    return true;
+  }
+  return false;
 }

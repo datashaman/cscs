@@ -116,7 +116,8 @@
         "Paths are normalized consistently (separators, redundant leading/trailing slashes) before comparison"
       ],
       "priority": 9,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-010",

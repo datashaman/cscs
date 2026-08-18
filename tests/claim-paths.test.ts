@@ -61,6 +61,58 @@ describe("claimPaths", () => {
     expect(result.claimed?.every((c) => c.claimedAt)).toBe(true);
   });
 
+  it("scopes a path with a trailing slash as a directory, even if it doesn't exist yet", async () => {
+    const result = await claimPaths({
+      repoPath,
+      id: changeSetId,
+      paths: ["src/new-feature/"],
+    });
+
+    expect(result.claimed).toEqual([
+      { path: "src/new-feature", scope: "directory", claimedAt: expect.any(String) },
+    ]);
+  });
+
+  it("scopes an existing directory as a directory even without a trailing slash", async () => {
+    await mkdir(join(repoPath, "src", "utils"), { recursive: true });
+
+    const result = await claimPaths({
+      repoPath,
+      id: changeSetId,
+      paths: ["src/utils"],
+    });
+
+    expect(result.claimed).toEqual([
+      { path: "src/utils", scope: "directory", claimedAt: expect.any(String) },
+    ]);
+  });
+
+  it("scopes a path without a trailing slash that doesn't exist yet as a file", async () => {
+    const result = await claimPaths({
+      repoPath,
+      id: changeSetId,
+      paths: ["src/not-yet-created.ts"],
+    });
+
+    expect(result.claimed).toEqual([
+      { path: "src/not-yet-created.ts", scope: "file", claimedAt: expect.any(String) },
+    ]);
+  });
+
+  it("normalizes redundant slashes and backslash separators consistently", async () => {
+    const result = await claimPaths({
+      repoPath,
+      id: changeSetId,
+      paths: ["./src//utils///", "src\\other\\file.ts"],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.claimed).toEqual([
+      { path: "src/utils", scope: "directory", claimedAt: expect.any(String) },
+      { path: "src/other/file.ts", scope: "file", claimedAt: expect.any(String) },
+    ]);
+  });
+
   it("persists claimed paths so they are visible in change-set state", async () => {
     await claimPaths({
       repoPath,
@@ -70,7 +122,7 @@ describe("claimPaths", () => {
 
     const changeSets = await loadChangeSets(repoPath);
     expect(changeSets[0].claims).toEqual([
-      { path: "src/index.ts", claimedAt: expect.any(String) },
+      { path: "src/index.ts", scope: "file", claimedAt: expect.any(String) },
     ]);
   });
 

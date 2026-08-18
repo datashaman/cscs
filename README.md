@@ -40,7 +40,12 @@ Early-stage POC. Implemented so far:
   its intended editing scope. Claimed paths are persisted and visible in
   the change set's state. Rejects any path that would escape the
   repository root — via `..` traversal, an absolute path, or a symlink
-  that resolves outside the repository.
+  that resolves outside the repository. Each claim is scoped as a `file` or
+  a `directory` (a directory claim covers all of its descendants) — a path
+  is scoped as a directory if it's written with a trailing slash or already
+  exists as a directory on disk, and as a file otherwise. Paths are
+  normalized (separators, redundant/leading/trailing slashes) before being
+  stored or compared.
 
 ## Usage
 

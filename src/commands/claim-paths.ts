@@ -74,7 +74,7 @@ export async function claimPaths(
       errors.push(resolved.error!);
       continue;
     }
-    claims.push({ path: resolved.relativePath!, claimedAt });
+    claims.push({ path: resolved.relativePath!, scope: resolved.scope!, claimedAt });
   }
 
   if (errors.length > 0) {
