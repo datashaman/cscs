@@ -166,7 +166,8 @@
         "Overlap records are queryable independent of which change set is currently selected"
       ],
       "priority": 13,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-014",
