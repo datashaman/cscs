@@ -15,10 +15,16 @@ Early-stage POC. Implemented so far:
   target repository's tracked history.
 - `cscs reset <path>` — removes all prototype-owned state, leaving the
   source repository untouched.
-- `cscs begin-change <path> --actor <actor> --intent <intent>` — begins a
-  new change set with a concise intent, stored under `.cscs/`. Rejects a
-  missing or empty actor/intent with a clear error. Assigns each change set
-  a unique, stable id that is returned in the response and never reused.
+- `cscs begin-change <path> --actor <actor> --intent <intent> [--base-revision <revision>]` —
+  begins a new change set with a concise intent, stored under `.cscs/`.
+  Rejects a missing or empty actor/intent with a clear error. Assigns each
+  change set a unique, stable id that is returned in the response and never
+  reused. Also creates an isolated Jujutsu workspace under
+  `.cscs/workspaces/<id>` from the given `--base-revision` (or the
+  repository's default base revision if omitted), so concurrent change sets
+  never share working-copy state. Workspace creation failures (e.g. an
+  invalid `--base-revision`) are cleaned up automatically and reported as a
+  recoverable error, without persisting the change set.
 - `cscs show-change <path> <id>` — looks up a change set by the stable id
   returned from `begin-change`, so later operations can reference it
   unambiguously. Reports a clear error (including known ids) when the id

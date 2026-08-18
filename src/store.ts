@@ -3,16 +3,23 @@ import { join } from "node:path";
 
 import { getStateDir } from "./paths.js";
 
+export interface ChangeSetWorkspace {
+  name: string;
+  path: string;
+  baseRevision?: string;
+}
+
 /**
  * Persisted record for a change set. Fields are intentionally minimal for
- * now (US-004); later stories (claims, checkpoints, evidence) will extend
- * this shape rather than introduce a parallel store.
+ * now (US-004/US-006); later stories (claims, checkpoints, evidence) will
+ * extend this shape rather than introduce a parallel store.
  */
 export interface ChangeSetRecord {
   id: string;
   actor: string;
   intent: string;
   createdAt: string;
+  workspace: ChangeSetWorkspace;
 }
 
 function getChangesFilePath(repoPath: string): string {

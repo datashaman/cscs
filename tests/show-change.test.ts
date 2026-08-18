@@ -30,6 +30,7 @@ describe("showChange / stable change-set ids", () => {
     await writeFile(join(repoPath, "README.md"), "hello\n");
     await git(repoPath, ["add", "README.md"]);
     await git(repoPath, ["commit", "-m", "initial commit"]);
+    await execFileAsync("jj", ["git", "init", "--colocate", repoPath]);
   });
 
   afterEach(async () => {
@@ -95,6 +96,7 @@ describe("showChange / stable change-set ids", () => {
         actor: "agent-b",
         intent: "Duplicate id change",
         createdAt: new Date().toISOString(),
+        workspace: { name: "duplicate", path: "/tmp/duplicate" },
       }),
     ).rejects.toThrow(/already exists/);
   });

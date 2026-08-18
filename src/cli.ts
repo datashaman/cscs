@@ -55,17 +55,27 @@ program
     "--intent <intent>",
     "concise description of what this change set is trying to accomplish",
   )
-  .action(async (path: string, opts: { actor: string; intent: string }) => {
-    const result = await beginChange({
-      repoPath: path,
-      actor: opts.actor,
-      intent: opts.intent,
-    });
-    console.log(JSON.stringify(result, null, 2));
-    if (!result.ok) {
-      process.exitCode = 1;
-    }
-  });
+  .option(
+    "--base-revision <revision>",
+    "Jujutsu revision to create the change set's isolated workspace from (defaults to the repository's current default-workspace revision)",
+  )
+  .action(
+    async (
+      path: string,
+      opts: { actor: string; intent: string; baseRevision?: string },
+    ) => {
+      const result = await beginChange({
+        repoPath: path,
+        actor: opts.actor,
+        intent: opts.intent,
+        baseRevision: opts.baseRevision,
+      });
+      console.log(JSON.stringify(result, null, 2));
+      if (!result.ok) {
+        process.exitCode = 1;
+      }
+    },
+  );
 
 program
   .command("show-change")

@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,6 +29,7 @@ describe("beginChange", () => {
     await writeFile(join(repoPath, "README.md"), "hello\n");
     await git(repoPath, ["add", "README.md"]);
     await git(repoPath, ["commit", "-m", "initial commit"]);
+    await execFileAsync("jj", ["git", "init", "--colocate", repoPath]);
   });
 
   afterEach(async () => {
@@ -49,6 +50,103 @@ describe("beginChange", () => {
     expect(result.changeSet?.intent).toBe("Refactor the auth module");
     expect(result.changeSet?.id).toBeTruthy();
     expect(() => new Date(result.changeSet!.createdAt).toISOString()).not.toThrow();
+  });
+
+  it("creates an isolated Jujutsu workspace for the change set", async () => {
+    const result = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.changeSet?.workspace.name).toBe(result.changeSet?.id);
+    expect(result.changeSet?.workspace.path).toBe(
+      join(repoPath, ".cscs", "workspaces", result.changeSet!.id),
+    );
+
+    const workspaceStat = await stat(result.changeSet!.workspace.path);
+    expect(workspaceStat.isDirectory()).toBe(true);
+
+    const { stdout } = await execFileAsync("jj", ["workspace", "list"], {
+      cwd: repoPath,
+    });
+    expect(stdout).toContain(`${result.changeSet!.id}:`);
+  });
+
+  it("creates the workspace from an explicit base revision", async () => {
+    const { stdout: rootChangeId } = await execFileAsync(
+      "jj",
+      ["log", "--no-graph", "-r", "root()", "-T", "change_id"],
+      { cwd: repoPath },
+    );
+
+    const result = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+      baseRevision: rootChangeId.trim(),
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.changeSet?.workspace.baseRevision).toBe(rootChangeId.trim());
+
+    const { stdout: parentChangeId } = await execFileAsync(
+      "jj",
+      ["log", "--no-graph", "-r", "@-", "-T", "change_id"],
+      { cwd: result.changeSet!.workspace.path },
+    );
+    expect(parentChangeId.trim()).toBe(rootChangeId.trim());
+  });
+
+  it("keeps concurrent workspaces isolated from one another", async () => {
+    const first = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "First change",
+    });
+    const second = await beginChange({
+      repoPath,
+      actor: "agent-b",
+      intent: "Second change",
+    });
+
+    expect(first.changeSet?.workspace.path).not.toBe(
+      second.changeSet?.workspace.path,
+    );
+
+    await writeFile(
+      join(first.changeSet!.workspace.path, "agent-a-only.txt"),
+      "from agent a\n",
+    );
+
+    const secondFiles = await execFileAsync(
+      "git",
+      ["status", "--porcelain"],
+      { cwd: second.changeSet!.workspace.path },
+    );
+    expect(secondFiles.stdout).not.toContain("agent-a-only.txt");
+  });
+
+  it("produces a recoverable error and leaves no orphaned workspace when the base revision is invalid", async () => {
+    const result = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+      baseRevision: "nonexistent-revision-xyz",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.changeSet).toBeUndefined();
+    expect(result.errors[0]).toMatch(/workspace/i);
+
+    const changeSets = await loadChangeSets(repoPath);
+    expect(changeSets).toHaveLength(0);
+
+    const { stdout } = await execFileAsync("jj", ["workspace", "list"], {
+      cwd: repoPath,
+    });
+    expect(stdout).not.toContain("nonexistent");
   });
 
   it("persists the change set so it can be reloaded", async () => {
