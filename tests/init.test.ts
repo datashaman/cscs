@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -51,6 +51,47 @@ describe("initRepo", () => {
     expect(logAfter).toBe(logBefore);
     expect(statusAfter).toBe(statusBefore);
     expect(statusAfter.trim()).toBe("");
+  });
+
+  it("creates a colocated Jujutsu repository when none exists", async () => {
+    const repoPath = join(workDir, "repo");
+    await execFileAsync("git", ["init", repoPath]);
+    await git(repoPath, ["config", "user.email", "test@example.com"]);
+    await git(repoPath, ["config", "user.name", "Test"]);
+    await writeFile(join(repoPath, "README.md"), "hello\n");
+    await git(repoPath, ["add", "README.md"]);
+    await git(repoPath, ["commit", "-m", "initial commit"]);
+
+    const logBefore = await git(repoPath, ["log", "--oneline"]);
+
+    const result = await initRepo({ repoPath });
+
+    expect(result.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(result.jujutsu).toEqual({ colocated: true, created: true });
+
+    const jjStat = await stat(join(repoPath, ".jj"));
+    expect(jjStat.isDirectory()).toBe(true);
+
+    const logAfter = await git(repoPath, ["log", "--oneline"]);
+    expect(logAfter).toBe(logBefore);
+  });
+
+  it("recognizes and reuses an existing colocated Jujutsu repository without error", async () => {
+    const repoPath = join(workDir, "repo");
+    await execFileAsync("git", ["init", repoPath]);
+    await git(repoPath, ["config", "user.email", "test@example.com"]);
+    await git(repoPath, ["config", "user.name", "Test"]);
+    await writeFile(join(repoPath, "README.md"), "hello\n");
+    await git(repoPath, ["add", "README.md"]);
+    await git(repoPath, ["commit", "-m", "initial commit"]);
+    await execFileAsync("jj", ["git", "init", "--colocate", repoPath]);
+
+    const result = await initRepo({ repoPath });
+
+    expect(result.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(result.jujutsu).toEqual({ colocated: true, created: false });
   });
 
   it("fails when the path is not a Git repository", async () => {

@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { resolve } from "node:path";
+import { resolve, join } from "node:path";
 import { stat } from "node:fs/promises";
 
 import {
@@ -14,12 +14,20 @@ export interface InitOptions {
   repoPath: string;
 }
 
+export interface JujutsuInitResult {
+  colocated: boolean;
+  created: boolean;
+}
+
 export interface InitResult {
   ok: boolean;
   repoPath: string;
   preflight: PreflightResult;
+  jujutsu: JujutsuInitResult;
   errors: string[];
 }
+
+const NO_JUJUTSU: JujutsuInitResult = { colocated: false, created: false };
 
 async function isExistingGitRepository(repoPath: string): Promise<boolean> {
   try {
@@ -34,6 +42,35 @@ async function isExistingGitRepository(repoPath: string): Promise<boolean> {
   }
 }
 
+async function hasColocatedJujutsuRepo(repoPath: string): Promise<boolean> {
+  try {
+    const jjStat = await stat(join(repoPath, ".jj"));
+    return jjStat.isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+async function ensureColocatedJujutsuRepo(
+  repoPath: string,
+): Promise<{ jujutsu: JujutsuInitResult; error?: string }> {
+  if (await hasColocatedJujutsuRepo(repoPath)) {
+    return { jujutsu: { colocated: true, created: false } };
+  }
+
+  try {
+    await execFileAsync("jj", ["git", "init", "--colocate", repoPath]);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      jujutsu: NO_JUJUTSU,
+      error: `Failed to create a colocated Jujutsu repository at ${repoPath}: ${message}`,
+    };
+  }
+
+  return { jujutsu: { colocated: true, created: true } };
+}
+
 export async function initRepo(options: InitOptions): Promise<InitResult> {
   const errors: string[] = [];
   const repoPath = resolve(options.repoPath);
@@ -45,7 +82,7 @@ export async function initRepo(options: InitOptions): Promise<InitResult> {
         errors.push(check.guidance);
       }
     }
-    return { ok: false, repoPath, preflight, errors };
+    return { ok: false, repoPath, preflight, jujutsu: NO_JUJUTSU, errors };
   }
 
   let pathStat;
@@ -53,12 +90,12 @@ export async function initRepo(options: InitOptions): Promise<InitResult> {
     pathStat = await stat(repoPath);
   } catch {
     errors.push(`Path does not exist: ${repoPath}`);
-    return { ok: false, repoPath, preflight, errors };
+    return { ok: false, repoPath, preflight, jujutsu: NO_JUJUTSU, errors };
   }
 
   if (!pathStat.isDirectory()) {
     errors.push(`Path is not a directory: ${repoPath}`);
-    return { ok: false, repoPath, preflight, errors };
+    return { ok: false, repoPath, preflight, jujutsu: NO_JUJUTSU, errors };
   }
 
   const isGitRepo = await isExistingGitRepository(repoPath);
@@ -66,8 +103,14 @@ export async function initRepo(options: InitOptions): Promise<InitResult> {
     errors.push(
       `Path is not an existing local Git repository: ${repoPath}. Run "git init" there first, or point to an existing repository.`,
     );
-    return { ok: false, repoPath, preflight, errors };
+    return { ok: false, repoPath, preflight, jujutsu: NO_JUJUTSU, errors };
   }
 
-  return { ok: true, repoPath, preflight, errors };
+  const { jujutsu, error } = await ensureColocatedJujutsuRepo(repoPath);
+  if (error) {
+    errors.push(error);
+    return { ok: false, repoPath, preflight, jujutsu, errors };
+  }
+
+  return { ok: true, repoPath, preflight, jujutsu, errors };
 }

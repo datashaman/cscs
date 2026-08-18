@@ -15,3 +15,12 @@
   - US-002 (colocated Jujutsu repo) and US-003 (disposable prototype-owned directory) will both extend `initRepo` in `src/commands/init.ts` — no state directory or `.jj` colocation exists yet, this story deliberately only validates and reports.
   - No MCP server or terminal UI exists yet (US-027/US-028 territory) — only the `cscs` CLI with a single `init` subcommand exists so far.
 ---
+
+## [2026-08-18] - US-002
+- Extended `initRepo` in `src/commands/init.ts` to ensure a colocated Jujutsu repository after confirming the target is a Git repo: checks for an existing `.jj` directory first (`hasColocatedJujutsuRepo`) and reuses it without error if present, otherwise runs `jj git init --colocate <repoPath>` (`ensureColocatedJujutsuRepo`). Result now includes a `jujutsu: { colocated, created }` field; failures from `jj` are caught and surfaced as a domain error rather than throwing.
+- Files changed: `src/commands/init.ts`, `tests/init.test.ts`.
+- **Learnings for future iterations:**
+  - `jj git init --colocate <path>` fails with a non-zero exit ("Error: The target repo already exists") if `.jj` already exists — always check for `.jj` first rather than relying on `jj` itself to no-op.
+  - `jj git init --colocate` on a repo with existing commits imports them automatically ("Done importing changes from the underlying Git repo") and leaves `git log`/`git status` output unchanged — verified via a before/after `git log --oneline` diff in tests, same pattern as the US-001 no-mutation test.
+  - US-003 (disposable prototype-owned directory) is next and will likely add a state directory alongside this `.jj` colocation step in `initRepo`.
+---
