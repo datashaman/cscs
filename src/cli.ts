@@ -8,6 +8,7 @@ import { showChange } from "./commands/show-change.js";
 import { getWorkspaceDetails } from "./commands/workspace-details.js";
 import { claimPaths } from "./commands/claim-paths.js";
 import { checkpointChange } from "./commands/checkpoint-change.js";
+import { locateCheckpoint } from "./commands/locate-checkpoint.js";
 import {
   formatChangeState,
   inspectChangeState,
@@ -184,6 +185,25 @@ program
       id,
       summary: opts.summary,
     });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
+
+program
+  .command("locate-checkpoint")
+  .description(
+    "Re-locate a checkpoint's exact snapshot via its Jujutsu change id, even if the underlying commit has since been rewritten",
+  )
+  .argument(
+    "<path>",
+    "path to the local Git repository the POC was initialized against",
+  )
+  .argument("<id>", "the change-set id the checkpoint belongs to")
+  .argument("<checkpointId>", "the checkpoint id to locate")
+  .action(async (path: string, id: string, checkpointId: string) => {
+    const result = await locateCheckpoint({ repoPath: path, id, checkpointId });
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) {
       process.exitCode = 1;

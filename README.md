@@ -65,6 +65,13 @@ Early-stage POC. Implemented so far:
   at capture time, plus the required human-readable `--summary` describing
   the work accomplished, and is appended to the change set's checkpoint
   history.
+- `cscs locate-checkpoint <path> <id> <checkpointId>` — re-locates the exact
+  snapshot a checkpoint captured, using its recorded Jujutsu *change* id
+  rather than its recorded *commit* id. Jujutsu change ids stay stable
+  across rewrites (`describe`, amend, rebase, ...) while commit ids do not,
+  so this keeps working even after the underlying commit has been rewritten.
+  Returns the checkpoint's current commit id and a `rewritten` flag
+  indicating whether it differs from the commit id recorded at capture time.
 
 ## Usage
 

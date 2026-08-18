@@ -202,7 +202,8 @@
         "These identifiers are sufficient to re-locate the exact snapshot later via the repository adapter, even if Jujutsu later rewrites the underlying commit"
       ],
       "priority": 16,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-017",
