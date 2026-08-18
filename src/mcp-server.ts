@@ -39,6 +39,12 @@ export function createMcpServer(
       title: "Inspect Change State",
       description:
         "Inspect repository-level coordination state, optionally selecting one change set.",
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       inputSchema: z.object({
         repoPath,
         changeSetId: changeSetId.optional().describe(
@@ -56,6 +62,12 @@ export function createMcpServer(
       title: "Begin Change",
       description:
         "Create a change set and its isolated Jujutsu workspace for a named actor and intent.",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       inputSchema: z.object({
         repoPath,
         actor: z.string().trim().min(1).describe("Agent or developer identifier."),
@@ -76,6 +88,12 @@ export function createMcpServer(
       title: "Claim Paths",
       description:
         "Add repository-relative path claims to a change set and report advisory overlaps.",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       inputSchema: z.object({
         repoPath,
         id: changeSetId,
@@ -93,6 +111,12 @@ export function createMcpServer(
       title: "Checkpoint Change",
       description:
         "Snapshot a change set workspace and register its current Jujutsu revision.",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       inputSchema: z.object({
         repoPath,
         id: changeSetId,
@@ -110,6 +134,12 @@ export function createMcpServer(
       title: "Attach Evidence",
       description:
         "Attach typed validation evidence and its outcome to a specific checkpoint.",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       inputSchema: z.object({
         repoPath,
         id: changeSetId,
@@ -136,6 +166,12 @@ export function createMcpServer(
       title: "Submit Change",
       description:
         "Evaluate submission gates and export the latest eligible checkpoint as a Git-compatible reference.",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       inputSchema: z.object({ repoPath, id: changeSetId }).strict(),
     },
     async ({ repoPath, id }) => jsonResult(await service.submit(repoPath, id)),

@@ -136,6 +136,40 @@ describe("MCP server", () => {
     expect(evidenceProperties.outcome.enum).toEqual(["passed", "failed"]);
   });
 
+  it("annotates read-only and mutating operations for host permissions", async () => {
+    const { client } = await connect();
+    const { tools } = await client.listTools();
+    const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
+
+    expect(byName.inspect_change_state.annotations).toEqual({
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+
+    for (const name of [
+      "begin_change",
+      "claim_paths",
+      "checkpoint_change",
+      "attach_evidence",
+    ]) {
+      expect(byName[name].annotations).toEqual({
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      });
+    }
+
+    expect(byName.submit_change.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    });
+  });
+
   it("validates input before dispatch and returns command results as JSON text", async () => {
     const service = createService();
     const { client } = await connect(service);
