@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { initRepo } from "../src/commands/init.js";
 import { resetRepo } from "../src/commands/reset.js";
+import { beginChange } from "../src/commands/begin-change.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -27,7 +28,7 @@ describe("resetRepo", () => {
     await rm(workDir, { recursive: true, force: true });
   });
 
-  it("removes the prototype-owned state directory left by init", async () => {
+  it("removes a populated state store and workspace without touching source files", async () => {
     const repoPath = join(workDir, "repo");
     await execFileAsync("git", ["init", repoPath]);
     await git(repoPath, ["config", "user.email", "test@example.com"]);
@@ -39,8 +40,21 @@ describe("resetRepo", () => {
     const initResult = await initRepo({ repoPath });
     expect(initResult.ok).toBe(true);
 
+    const begun = await beginChange({
+      repoPath,
+      actor: "reset-test-agent",
+      intent: "Prove reset removes an isolated workspace",
+    });
+    expect(begun.ok).toBe(true);
+    await writeFile(join(repoPath, ".cscs", "prototype.sqlite"), "db bytes");
+    await writeFile(join(repoPath, "untracked-source.txt"), "keep me\n");
+
+    expect((await stat(join(repoPath, ".cscs", "changes.json"))).isFile()).toBe(true);
+    expect((await stat(join(repoPath, ".cscs", "prototype.sqlite"))).isFile()).toBe(true);
+    expect((await stat(begun.changeSet!.workspace.path)).isDirectory()).toBe(true);
+
     const logBefore = await git(repoPath, ["log", "--oneline"]);
-    const statusBefore = await git(repoPath, ["status", "--porcelain"]);
+    const trackedTreeBefore = await git(repoPath, ["ls-files", "--stage"]);
 
     const result = await resetRepo({ repoPath });
 
@@ -54,12 +68,14 @@ describe("resetRepo", () => {
     expect(jjStat.isDirectory()).toBe(true);
 
     const logAfter = await git(repoPath, ["log", "--oneline"]);
-    const statusAfter = await git(repoPath, ["status", "--porcelain"]);
+    const trackedTreeAfter = await git(repoPath, ["ls-files", "--stage"]);
     expect(logAfter).toBe(logBefore);
-    expect(statusAfter).toBe(statusBefore);
+    expect(trackedTreeAfter).toBe(trackedTreeBefore);
 
-    const readme = await stat(join(repoPath, "README.md"));
-    expect(readme.isFile()).toBe(true);
+    expect(await readFile(join(repoPath, "README.md"), "utf8")).toBe("hello\n");
+    expect(await readFile(join(repoPath, "untracked-source.txt"), "utf8")).toBe(
+      "keep me\n",
+    );
   });
 
   it("succeeds without error when there is no state directory to remove", async () => {

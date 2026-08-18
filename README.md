@@ -13,8 +13,9 @@ Early-stage POC. Implemented so far:
   repository. Runs a preflight check for Node.js, Git, and Jujutsu and
   reports direct setup guidance for anything missing. Never modifies the
   target repository's tracked history.
-- `cscs reset <path>` — removes all prototype-owned state, leaving the
-  source repository untouched.
+- `npm run reset -- <path>` — removes all disposable prototype-owned state,
+  leaving the source repository untouched. See "Reset to a clean state"
+  below for the exact deletion boundary.
 - `cscs begin-change <path> --actor <actor> --intent <intent> [--base-revision <revision>]` —
   begins a new change set with a concise intent, stored under `.cscs/`.
   Rejects a missing or empty actor/intent with a clear error. Assigns each
@@ -198,22 +199,28 @@ coordination service. Failed MCP operations also include a structured
 valid change-set/checkpoint IDs, so an agent can correct its inputs and
 continue without parsing error prose.
 
-## Prototype data
+## Reset to a clean state
 
-All state the POC owns — the SQLite database, Jujutsu workspaces, and any
-other prototype metadata — lives under a single `.cscs/` directory created
-inside the target repository by `cscs init`. This directory is entirely
-disposable: nothing outside it is ever written to, and deleting it never
-touches the source repository's Git or Jujutsu history.
+All disposable runtime state the POC owns lives under the single `.cscs/`
+directory created inside the target repository by `cscs init`. This includes:
 
-To remove it, run:
+- `.cscs/changes.json`, the current prototype state store (and any SQLite
+  database used by a future store implementation);
+- `.cscs/workspaces/`, including every isolated change-set workspace; and
+- any other files or directories created under `.cscs/` by the prototype.
+
+To repeat the experiment from a clean state, run this exact command:
 
 ```sh
-npm run cli -- reset /path/to/existing/git/repo
+npm run reset -- /path/to/existing/git/repo
 ```
 
-This deletes only `.cscs/` inside the target repository. It never modifies
-tracked files, Git history, or the Jujutsu repository.
+The command recursively deletes exactly
+`/path/to/existing/git/repo/.cscs/`. It does not delete or modify source files
+(tracked or untracked), `.git/`, `.jj/`, commits, or Git-compatible references
+created by a successful submission. Running it when `.cscs/` is already absent
+is safe and succeeds without error. Run `npm run cli -- init <path>` afterward
+to initialize a fresh experiment.
 
 ## Development
 

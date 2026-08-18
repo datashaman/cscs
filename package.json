@@ -14,6 +14,7 @@
     "lint": "eslint src tests",
     "test": "vitest run",
     "cli": "tsx src/cli.ts",
+    "reset": "tsx src/cli.ts reset",
     "prototype": "tsx src/cli.ts terminal",
     "mcp": "tsx src/mcp-cli.ts",
     "demo": "tsx src/demo-cli.ts"
