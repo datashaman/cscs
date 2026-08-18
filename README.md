@@ -222,6 +222,58 @@ created by a successful submission. Running it when `.cscs/` is already absent
 is safe and succeeds without error. Run `npm run cli -- init <path>` afterward
 to initialize a fresh experiment.
 
+## Return to plain Git or Jujutsu
+
+Adopting the POC does not replace or wrap Git history. Successful submissions
+are ordinary Git branches named `cscs/changes/<change-set-id>`, and the
+prototype's coordination records and isolated workspaces live only in
+`.cscs/`. Before removing the POC, inspect the repository with standard Git:
+
+```sh
+cd /path/to/existing/git/repo
+git status
+git log --all --decorate --graph --oneline
+git branch --list 'cscs/changes/*'
+git show cscs/changes/<change-set-id>
+```
+
+Remove the disposable prototype directory with `npm run reset -- <path>` while
+this package is available. If the POC package has already been removed, deleting
+`/path/to/existing/git/repo/.cscs/` directly is equivalent: `.cscs/` is the
+complete deletion boundary. Do not delete `.git/`.
+
+```sh
+rm -rf -- /path/to/existing/git/repo/.cscs
+```
+
+To continue with Git only, `.jj/` may also be removed if Jujutsu is no longer
+wanted. It is colocated metadata, not the Git object database. Then use the
+repository normally, including any exported change-set branch:
+
+```sh
+cd /path/to/existing/git/repo
+git switch cscs/changes/<change-set-id> # or switch to any other branch
+git status
+git add <files>
+git commit -m "Continue with plain Git"
+```
+
+To continue with Jujutsu instead, keep `.jj/`. Because removing `.cscs/` also
+removes its workspace directories, discard their now-stale workspace records,
+then inspect and work with the colocated repository normally:
+
+```sh
+cd /path/to/existing/git/repo
+jj workspace list
+jj workspace forget <removed-workspace-name>...
+jj status
+jj log --all
+```
+
+In either route, deleting `.cscs/` removes only POC state. Source files, Git
+commits, branches (including `cscs/changes/*`), tags, and the `.git/` object
+database remain intact and usable.
+
 ## Development
 
 ```sh

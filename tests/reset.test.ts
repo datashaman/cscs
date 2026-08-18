@@ -55,6 +55,8 @@ describe("resetRepo", () => {
 
     const logBefore = await git(repoPath, ["log", "--oneline"]);
     const trackedTreeBefore = await git(repoPath, ["ls-files", "--stage"]);
+    const initialCommit = (await git(repoPath, ["rev-parse", "HEAD"])).trim();
+    await git(repoPath, ["branch", "cscs/changes/exported", initialCommit]);
 
     const result = await resetRepo({ repoPath });
 
@@ -75,6 +77,18 @@ describe("resetRepo", () => {
     expect(await readFile(join(repoPath, "README.md"), "utf8")).toBe("hello\n");
     expect(await readFile(join(repoPath, "untracked-source.txt"), "utf8")).toBe(
       "keep me\n",
+    );
+
+    expect(
+      (await git(repoPath, ["rev-parse", "cscs/changes/exported"])).trim(),
+    ).toBe(initialCommit);
+
+    await writeFile(join(repoPath, "continued-with-git.txt"), "still usable\n");
+    await git(repoPath, ["add", "continued-with-git.txt"]);
+    await git(repoPath, ["commit", "-m", "continue after reset"]);
+
+    expect(await git(repoPath, ["log", "-1", "--format=%s"])).toBe(
+      "continue after reset\n",
     );
   });
 
