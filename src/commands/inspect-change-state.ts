@@ -2,7 +2,11 @@ import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { findAllClaimOverlaps, type OverlapRecord } from "../claims.js";
-import { loadChangeSets, type ChangeSetRecord } from "../store.js";
+import {
+  classifyEvidenceFreshness,
+  loadChangeSets,
+  type ChangeSetRecord,
+} from "../store.js";
 
 export interface InspectChangeStateOptions {
   repoPath: string;
@@ -80,6 +84,18 @@ export function formatChangeSet(changeSet: ChangeSetRecord): string[] {
       lines.push(
         `    - ${checkpoint.createdAt} [${checkpoint.id}] ${checkpoint.summary}` +
           ` (change ${checkpoint.changeId}, commit ${checkpoint.commitId})`,
+      );
+    }
+  }
+  if (changeSet.evidence.length === 0) {
+    lines.push("  Evidence: none");
+  } else {
+    lines.push("  Evidence:");
+    for (const evidence of changeSet.evidence) {
+      const freshness = classifyEvidenceFreshness(changeSet, evidence);
+      lines.push(
+        `    - [${freshness}] ${evidence.type}/${evidence.label}: ${evidence.outcome}` +
+          ` (checkpoint ${evidence.checkpointId}, ${evidence.createdAt})`,
       );
     }
   }

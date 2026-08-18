@@ -89,6 +89,14 @@ Early-stage POC. Implemented so far:
   the change set makes that evidence stale for submission purposes (it no
   longer counts as current — see `isEvidenceStale`/`getLatestCheckpoint` in
   `src/store.ts`), even though the outcome value itself never changes.
+- Evidence freshness is classified three ways for review — `passing-current`
+  (passed, attached to the latest checkpoint), `failed` (failed, attached to
+  the latest checkpoint), or `stale` (attached to a superseded checkpoint,
+  regardless of outcome) — via `classifyEvidenceFreshness` in `src/store.ts`.
+  Both `cscs inspect` and `cscs show-change` render each evidence record with
+  its freshness label in an `Evidence:` section. `getPassingCurrentEvidence`
+  returns only the evidence a submission gate should count: passing and
+  attached to the latest checkpoint.
 
 ## Usage
 

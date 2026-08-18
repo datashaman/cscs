@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  classifyEvidenceFreshness,
   getLatestCheckpoint,
+  getPassingCurrentEvidence,
   isEvidenceStale,
   type ChangeSetRecord,
   type CheckpointRecord,
@@ -84,5 +86,92 @@ describe("isEvidenceStale", () => {
     expect(
       isEvidenceStale(makeChangeSet([first, second], [evidence]), evidence),
     ).toBe(true);
+  });
+});
+
+describe("classifyEvidenceFreshness", () => {
+  it("classifies passing evidence attached to the latest checkpoint as passing-current", () => {
+    const checkpoint = makeCheckpoint({ id: "checkpoint-1" });
+    const evidence = makeEvidence({
+      checkpointId: "checkpoint-1",
+      outcome: "passed",
+    });
+    expect(
+      classifyEvidenceFreshness(makeChangeSet([checkpoint], [evidence]), evidence),
+    ).toBe("passing-current");
+  });
+
+  it("classifies failed evidence attached to the latest checkpoint as failed", () => {
+    const checkpoint = makeCheckpoint({ id: "checkpoint-1" });
+    const evidence = makeEvidence({
+      checkpointId: "checkpoint-1",
+      outcome: "failed",
+    });
+    expect(
+      classifyEvidenceFreshness(makeChangeSet([checkpoint], [evidence]), evidence),
+    ).toBe("failed");
+  });
+
+  it("classifies evidence attached to a superseded checkpoint as stale, even if passing", () => {
+    const first = makeCheckpoint({ id: "checkpoint-1" });
+    const second = makeCheckpoint({ id: "checkpoint-2" });
+    const evidence = makeEvidence({
+      checkpointId: "checkpoint-1",
+      outcome: "passed",
+    });
+    expect(
+      classifyEvidenceFreshness(makeChangeSet([first, second], [evidence]), evidence),
+    ).toBe("stale");
+  });
+
+  it("classifies stale over failed when both apply", () => {
+    const first = makeCheckpoint({ id: "checkpoint-1" });
+    const second = makeCheckpoint({ id: "checkpoint-2" });
+    const evidence = makeEvidence({
+      checkpointId: "checkpoint-1",
+      outcome: "failed",
+    });
+    expect(
+      classifyEvidenceFreshness(makeChangeSet([first, second], [evidence]), evidence),
+    ).toBe("stale");
+  });
+});
+
+describe("getPassingCurrentEvidence", () => {
+  it("returns only evidence that is both passing and attached to the latest checkpoint", () => {
+    const first = makeCheckpoint({ id: "checkpoint-1" });
+    const second = makeCheckpoint({ id: "checkpoint-2" });
+    const stalePass = makeEvidence({
+      id: "evidence-stale",
+      checkpointId: "checkpoint-1",
+      outcome: "passed",
+    });
+    const currentFail = makeEvidence({
+      id: "evidence-fail",
+      checkpointId: "checkpoint-2",
+      outcome: "failed",
+    });
+    const currentPass = makeEvidence({
+      id: "evidence-pass",
+      checkpointId: "checkpoint-2",
+      outcome: "passed",
+    });
+    const changeSet = makeChangeSet(
+      [first, second],
+      [stalePass, currentFail, currentPass],
+    );
+
+    expect(getPassingCurrentEvidence(changeSet)).toEqual([currentPass]);
+  });
+
+  it("returns an empty array when there is no passing-current evidence", () => {
+    const checkpoint = makeCheckpoint({ id: "checkpoint-1" });
+    const evidence = makeEvidence({
+      checkpointId: "checkpoint-1",
+      outcome: "failed",
+    });
+    expect(
+      getPassingCurrentEvidence(makeChangeSet([checkpoint], [evidence])),
+    ).toEqual([]);
   });
 });

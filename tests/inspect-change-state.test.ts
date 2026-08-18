@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { attachEvidence } from "../src/commands/attach-evidence.js";
 import { claimPaths } from "../src/commands/claim-paths.js";
 import { beginChange } from "../src/commands/begin-change.js";
 import { checkpointChange } from "../src/commands/checkpoint-change.js";
@@ -301,5 +302,72 @@ describe("formatChangeState", () => {
     expect(text.indexOf(first.checkpoint!.id)).toBeLessThan(
       text.indexOf(second.checkpoint!.id),
     );
+  });
+
+  it("renders 'Evidence: none' for a change set with no evidence", async () => {
+    await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+    });
+
+    const result = await inspectChangeState({ repoPath });
+    const text = formatChangeState(result);
+    expect(text).toContain("Evidence: none");
+  });
+
+  it("distinguishes passing-current, failed, and stale evidence", async () => {
+    const begun = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+    });
+    const id = begun.changeSet!.id;
+
+    const first = await checkpointChange({
+      repoPath,
+      id,
+      summary: "First pass",
+    });
+    await attachEvidence({
+      repoPath,
+      id,
+      checkpointId: first.checkpoint!.id,
+      type: "test",
+      label: "unit tests (stale)",
+      outcome: "passed",
+      method: "npm test",
+    });
+
+    const second = await checkpointChange({
+      repoPath,
+      id,
+      summary: "Second pass",
+    });
+    await attachEvidence({
+      repoPath,
+      id,
+      checkpointId: second.checkpoint!.id,
+      type: "lint",
+      label: "eslint",
+      outcome: "failed",
+      method: "npm run lint",
+    });
+    await attachEvidence({
+      repoPath,
+      id,
+      checkpointId: second.checkpoint!.id,
+      type: "test",
+      label: "unit tests (current)",
+      outcome: "passed",
+      method: "npm test",
+    });
+
+    const result = await inspectChangeState({ repoPath });
+    const text = formatChangeState(result);
+
+    expect(text).toContain("[stale] test/unit tests (stale): passed");
+    expect(text).toContain("[failed] lint/eslint: failed");
+    expect(text).toContain("[passing-current] test/unit tests (current): passed");
   });
 });

@@ -184,3 +184,41 @@ export function isEvidenceStale(
   const latest = getLatestCheckpoint(changeSet);
   return latest === undefined || evidence.checkpointId !== latest.id;
 }
+
+export const EVIDENCE_FRESHNESS = [
+  "passing-current",
+  "failed",
+  "stale",
+] as const;
+
+export type EvidenceFreshness = (typeof EVIDENCE_FRESHNESS)[number];
+
+/**
+ * Three-way freshness classification for a piece of evidence, for review
+ * (US-020) and submission-gate (US-021+) purposes. Staleness (attached to
+ * a checkpoint that is no longer the latest) takes precedence over outcome:
+ * a failed-and-stale record is reported as "stale", not "failed", since the
+ * checkpoint it validated no longer reflects the current workspace state.
+ */
+export function classifyEvidenceFreshness(
+  changeSet: ChangeSetRecord,
+  evidence: EvidenceRecord,
+): EvidenceFreshness {
+  if (isEvidenceStale(changeSet, evidence)) {
+    return "stale";
+  }
+  return evidence.outcome === "passed" ? "passing-current" : "failed";
+}
+
+/**
+ * The evidence a submission gate should count: passing and attached to the
+ * change set's latest checkpoint. Failed or stale evidence never counts,
+ * regardless of how many other records exist.
+ */
+export function getPassingCurrentEvidence(
+  changeSet: ChangeSetRecord,
+): EvidenceRecord[] {
+  return changeSet.evidence.filter(
+    (evidence) => classifyEvidenceFreshness(changeSet, evidence) === "passing-current",
+  );
+}

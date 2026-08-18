@@ -250,7 +250,8 @@
         "Submission gate logic only counts passing evidence attached to the latest checkpoint"
       ],
       "priority": 20,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-021",
