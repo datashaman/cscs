@@ -38,7 +38,8 @@
         "A reset command removes only prototype-owned paths, never source repository content"
       ],
       "priority": 3,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-004",

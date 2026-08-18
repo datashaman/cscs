@@ -1,12 +1,13 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve, join } from "node:path";
-import { stat } from "node:fs/promises";
+import { mkdir, stat } from "node:fs/promises";
 
 import {
   runPreflightChecks,
   type PreflightResult,
 } from "../preflight.js";
+import { getStateDir } from "../paths.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -24,6 +25,7 @@ export interface InitResult {
   repoPath: string;
   preflight: PreflightResult;
   jujutsu: JujutsuInitResult;
+  stateDir?: string;
   errors: string[];
 }
 
@@ -112,5 +114,16 @@ export async function initRepo(options: InitOptions): Promise<InitResult> {
     return { ok: false, repoPath, preflight, jujutsu, errors };
   }
 
-  return { ok: true, repoPath, preflight, jujutsu, errors };
+  const stateDir = getStateDir(repoPath);
+  try {
+    await mkdir(stateDir, { recursive: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    errors.push(
+      `Failed to create prototype-owned state directory at ${stateDir}: ${message}`,
+    );
+    return { ok: false, repoPath, preflight, jujutsu, stateDir, errors };
+  }
+
+  return { ok: true, repoPath, preflight, jujutsu, stateDir, errors };
 }

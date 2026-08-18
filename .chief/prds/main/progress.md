@@ -24,3 +24,15 @@
   - `jj git init --colocate` on a repo with existing commits imports them automatically ("Done importing changes from the underlying Git repo") and leaves `git log`/`git status` output unchanged — verified via a before/after `git log --oneline` diff in tests, same pattern as the US-001 no-mutation test.
   - US-003 (disposable prototype-owned directory) is next and will likely add a state directory alongside this `.jj` colocation step in `initRepo`.
 ---
+
+## [2026-08-18] - US-003
+- Added `src/paths.ts` exporting `STATE_DIR_NAME` (`.cscs`) and `getStateDir(repoPath)` — the single source of truth for where prototype-owned metadata lives, for reuse by future stories (SQLite DB, workspaces, etc.).
+- `initRepo` (`src/commands/init.ts`) now creates `.cscs/` inside the target repo after Git/Jujutsu checks pass, and returns it as `stateDir` in `InitResult`.
+- Added `resetRepo` (`src/commands/reset.ts`) and wired `cscs reset <path>` into the CLI (`src/cli.ts`): removes only `.cscs/` inside the target repo (via `rm -rf` on that single path), never touching tracked files, Git history, or `.jj`. Succeeds (no error) when there is nothing to remove.
+- Documented the disposable directory and the reset command in `README.md` under a new "Prototype data" section.
+- Files changed: `src/paths.ts` (new), `src/commands/reset.ts` (new), `tests/reset.test.ts` (new), `src/commands/init.ts`, `src/cli.ts`, `README.md`, `tests/init.test.ts`.
+- **Learnings for future iterations:**
+  - Use `getStateDir(repoPath)` from `src/paths.ts` for any future feature that needs to read/write prototype-owned state (SQLite DB path, workspace roots, etc.) — don't hardcode `.cscs` elsewhere.
+  - `resetRepo` only ever deletes the single `.cscs` path via `rm(..., { recursive: true, force: true })` — `force: true` means it's already a no-op (not an error) when the directory doesn't exist, so no separate "already clean" branch was needed beyond tracking `removed` for reporting.
+  - US-004+ (begin_change, change-set IDs, workspaces) will likely introduce the actual SQLite DB and Jujutsu workspace storage under this `.cscs/` directory — this story only established the convention and reset path, no persistence exists yet.
+---

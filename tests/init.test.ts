@@ -77,6 +77,24 @@ describe("initRepo", () => {
     expect(logAfter).toBe(logBefore);
   });
 
+  it("creates a prototype-owned state directory", async () => {
+    const repoPath = join(workDir, "repo");
+    await execFileAsync("git", ["init", repoPath]);
+    await git(repoPath, ["config", "user.email", "test@example.com"]);
+    await git(repoPath, ["config", "user.name", "Test"]);
+    await writeFile(join(repoPath, "README.md"), "hello\n");
+    await git(repoPath, ["add", "README.md"]);
+    await git(repoPath, ["commit", "-m", "initial commit"]);
+
+    const result = await initRepo({ repoPath });
+
+    expect(result.ok).toBe(true);
+    expect(result.stateDir).toBe(join(repoPath, ".cscs"));
+
+    const stateDirStat = await stat(result.stateDir!);
+    expect(stateDirStat.isDirectory()).toBe(true);
+  });
+
   it("recognizes and reuses an existing colocated Jujutsu repository without error", async () => {
     const repoPath = join(workDir, "repo");
     await execFileAsync("git", ["init", repoPath]);
