@@ -17,7 +17,12 @@ Early-stage POC. Implemented so far:
   source repository untouched.
 - `cscs begin-change <path> --actor <actor> --intent <intent>` — begins a
   new change set with a concise intent, stored under `.cscs/`. Rejects a
-  missing or empty actor/intent with a clear error.
+  missing or empty actor/intent with a clear error. Assigns each change set
+  a unique, stable id that is returned in the response and never reused.
+- `cscs show-change <path> <id>` — looks up a change set by the stable id
+  returned from `begin-change`, so later operations can reference it
+  unambiguously. Reports a clear error (including known ids) when the id
+  is not found.
 
 ## Usage
 

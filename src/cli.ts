@@ -4,6 +4,7 @@ import { Command } from "commander";
 import { initRepo } from "./commands/init.js";
 import { resetRepo } from "./commands/reset.js";
 import { beginChange } from "./commands/begin-change.js";
+import { showChange } from "./commands/show-change.js";
 
 const program = new Command();
 
@@ -60,6 +61,22 @@ program
       actor: opts.actor,
       intent: opts.intent,
     });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
+
+program
+  .command("show-change")
+  .description("Look up a change set by its stable id")
+  .argument(
+    "<path>",
+    "path to the local Git repository the POC was initialized against",
+  )
+  .argument("<id>", "the change-set id to look up")
+  .action(async (path: string, id: string) => {
+    const result = await showChange({ repoPath: path, id });
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) {
       process.exitCode = 1;

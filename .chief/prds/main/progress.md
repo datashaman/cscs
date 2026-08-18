@@ -48,3 +48,13 @@
   - `ChangeSetRecord` in `src/store.ts` is intentionally minimal (no `status`, no claims/checkpoints/evidence yet) — extend this same interface/file in place for US-005 through at least US-023 rather than introducing a second store module.
   - Command pattern continues: business logic in `src/commands/<name>.ts` returning `{ ok, ...fields, errors }`, CLI in `src/cli.ts` only does `console.log`/`process.exitCode`. Keep following this for `claim_paths`, `checkpoint_change`, `attach_evidence`, `submit_change` so US-028's MCP wrappers can call the same command functions directly.
 ---
+
+## [2026-08-18] - US-005
+- Added `getChangeSetById(repoPath, id)` to `src/store.ts` for looking up a change set by its stable id, and made `addChangeSet` throw if a change set with that id already exists (explicit uniqueness guarantee, on top of `crypto.randomUUID()` already making collisions practically impossible).
+- Added `showChange` command (`src/commands/show-change.ts`) and wired it up as `cscs show-change <path> <id>` in the CLI — this is the "subsequent operation" that demonstrates the id returned from `begin-change` is directly usable to reference a change set unambiguously. Returns a clear error (including the list of known ids) when the id doesn't match any change set.
+- Files changed: `src/store.ts`, `src/commands/show-change.ts` (new), `src/cli.ts`, `tests/show-change.test.ts` (new), `README.md`.
+- **Learnings for future iterations:**
+  - No `status` field (active/abandoned/submitted) was added to `ChangeSetRecord` yet — the "IDs never reused after abandon/submit" acceptance criterion is satisfied today by UUID uniqueness plus the new duplicate-id guard in `addChangeSet`, since no abandon/submit lifecycle exists yet. When US-021+ (submit) and any future abandon action land, add a `status` field then rather than pre-building it now.
+  - `getChangeSetById` in `src/store.ts` is the pattern to reuse for all future ID-scoped operations (`claim_paths`, `checkpoint_change`, `attach_evidence`, `submit_change`) — look up via this function and return the same "not found, here are known ids" error shape used in `showChange` for consistent recovery guidance (this also anticipates US-030).
+  - Full `npm test` run takes ~15-50s wall time because every test spins up a real temp Git repo via subprocess; this is expected and already accounted for by the raised `testTimeout` in `vitest.config.ts` (US-004 learning) — no action needed, just don't be surprised by the duration.
+---

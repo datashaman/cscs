@@ -50,6 +50,17 @@ export async function addChangeSet(
   record: ChangeSetRecord,
 ): Promise<void> {
   const changeSets = await loadChangeSets(repoPath);
+  if (changeSets.some((c) => c.id === record.id)) {
+    throw new Error(`A change set with id ${record.id} already exists.`);
+  }
   changeSets.push(record);
   await saveChangeSets(repoPath, changeSets);
+}
+
+export async function getChangeSetById(
+  repoPath: string,
+  id: string,
+): Promise<ChangeSetRecord | undefined> {
+  const changeSets = await loadChangeSets(repoPath);
+  return changeSets.find((c) => c.id === id);
 }
