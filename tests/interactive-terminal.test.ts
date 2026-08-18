@@ -125,7 +125,7 @@ describe("interactive terminal", () => {
       resume: vi.fn(),
     }) as unknown as TerminalInput;
     const writes: string[] = [];
-    const service: CoordinationService = {
+    const service: Pick<CoordinationService, "inspect" | "submit"> = {
       inspect: vi.fn(async (_repoPath, selectedId) => state(selectedId ?? "a")),
       submit: vi.fn(async (repoPath, id) => ({
         ok: true,

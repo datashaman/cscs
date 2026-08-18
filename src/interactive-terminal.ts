@@ -17,7 +17,7 @@ export interface TerminalOutput {
 
 export interface InteractiveTerminalOptions {
   repoPath: string;
-  service?: CoordinationService;
+  service?: Pick<CoordinationService, "inspect" | "submit">;
   input?: TerminalInput;
   output?: TerminalOutput;
 }

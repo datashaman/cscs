@@ -5,17 +5,21 @@
   "type": "module",
   "description": "Agent-Native Change-Set Source Control POC",
   "bin": {
-    "cscs": "./dist/cli.js"
+    "cscs": "./dist/cli.js",
+    "cscs-mcp": "./dist/src/mcp-cli.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "mcp": "tsx src/mcp-cli.ts"
   },
   "dependencies": {
-    "commander": "^12.1.0"
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "commander": "^12.1.0",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

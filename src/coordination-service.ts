@@ -1,5 +1,25 @@
 import { inspectChangeState } from "./commands/inspect-change-state.js";
 import {
+  beginChange,
+  type BeginChangeOptions,
+  type BeginChangeResult,
+} from "./commands/begin-change.js";
+import {
+  claimPaths,
+  type ClaimPathsOptions,
+  type ClaimPathsResult,
+} from "./commands/claim-paths.js";
+import {
+  checkpointChange,
+  type CheckpointChangeOptions,
+  type CheckpointChangeResult,
+} from "./commands/checkpoint-change.js";
+import {
+  attachEvidence,
+  type AttachEvidenceOptions,
+  type AttachEvidenceResult,
+} from "./commands/attach-evidence.js";
+import {
   evaluateSubmissionEligibility,
   submitChange,
   type SubmissionCondition,
@@ -28,6 +48,10 @@ export interface CoordinationState {
 
 export interface CoordinationService {
   inspect(repoPath: string, selectedChangeId?: string): Promise<CoordinationState>;
+  begin(options: BeginChangeOptions): Promise<BeginChangeResult>;
+  claim(options: ClaimPathsOptions): Promise<ClaimPathsResult>;
+  checkpoint(options: CheckpointChangeOptions): Promise<CheckpointChangeResult>;
+  attachEvidence(options: AttachEvidenceOptions): Promise<AttachEvidenceResult>;
   submit(repoPath: string, id: string): Promise<SubmitChangeResult>;
 }
 
@@ -67,6 +91,22 @@ export const coordinationService: CoordinationService = {
       overlaps: result.overlaps,
       errors: result.errors,
     };
+  },
+
+  begin(options) {
+    return beginChange(options);
+  },
+
+  claim(options) {
+    return claimPaths(options);
+  },
+
+  checkpoint(options) {
+    return checkpointChange(options);
+  },
+
+  attachEvidence(options) {
+    return attachEvidence(options);
   },
 
   submit(repoPath, id) {

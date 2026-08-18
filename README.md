@@ -169,6 +169,12 @@ available keyboard actions. Use arrow keys or `j`/`k` to select, `s` to submit,
 `CoordinationService`; it does not load stored state or evaluate domain policy
 itself.
 
+For coding agents, start the local stdio MCP server with `npm run mcp`. It
+exposes exactly six lifecycle tools: `inspect_change_state`, `begin_change`,
+`claim_paths`, `checkpoint_change`, `attach_evidence`, and `submit_change`.
+Each tool validates its own focused input before calling the same
+`CoordinationService` used by the interactive terminal.
+
 ## Prototype data
 
 All state the POC owns — the SQLite database, Jujutsu workspaces, and any

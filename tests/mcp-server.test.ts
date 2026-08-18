@@ -1,0 +1,171 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { CoordinationService } from "../src/coordination-service.js";
+import { createMcpServer } from "../src/mcp-server.js";
+
+const TOOL_NAMES = [
+  "inspect_change_state",
+  "begin_change",
+  "claim_paths",
+  "checkpoint_change",
+  "attach_evidence",
+  "submit_change",
+] as const;
+
+function createService(): CoordinationService {
+  return {
+    inspect: vi.fn(async (repoPath, selectedChangeId) => ({
+      ok: true,
+      repoPath,
+      selectedChangeId,
+      activeChanges: [],
+      overlaps: [],
+      errors: [],
+    })),
+    begin: vi.fn(async ({ repoPath }) => ({ ok: true, repoPath, errors: [] })),
+    claim: vi.fn(async ({ repoPath, id }) => ({
+      ok: true,
+      repoPath,
+      id,
+      errors: [],
+    })),
+    checkpoint: vi.fn(async ({ repoPath, id }) => ({
+      ok: true,
+      repoPath,
+      id,
+      errors: [],
+    })),
+    attachEvidence: vi.fn(async ({ repoPath, id, checkpointId }) => ({
+      ok: true,
+      repoPath,
+      id,
+      checkpointId,
+      errors: [],
+    })),
+    submit: vi.fn(async (repoPath, id) => ({
+      ok: true,
+      repoPath,
+      id,
+      overlaps: [],
+      conditions: [],
+      errors: [],
+    })),
+  };
+}
+
+describe("MCP server", () => {
+  const connected: Array<{ client: Client; server: ReturnType<typeof createMcpServer> }> = [];
+
+  afterEach(async () => {
+    await Promise.all(connected.splice(0).map(({ client, server }) =>
+      Promise.all([client.close(), server.close()]),
+    ));
+  });
+
+  async function connect(service = createService()) {
+    const server = createMcpServer(service);
+    const client = new Client({ name: "test-client", version: "1.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+    connected.push({ client, server });
+    return { client, service };
+  }
+
+  it("exposes exactly the six dedicated lifecycle tools with metadata", async () => {
+    const { client } = await connect();
+    const { tools } = await client.listTools();
+
+    expect(tools.map((tool) => tool.name)).toEqual(TOOL_NAMES);
+    for (const tool of tools) {
+      expect(tool.title).toBeTruthy();
+      expect(tool.description).toBeTruthy();
+      expect(tool.inputSchema.type).toBe("object");
+      expect(tool.inputSchema.additionalProperties).toBe(false);
+    }
+  });
+
+  it("publishes tight required fields and evidence enums", async () => {
+    const { client } = await connect();
+    const { tools } = await client.listTools();
+    const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
+
+    expect(byName.inspect_change_state.inputSchema.required).toEqual(["repoPath"]);
+    expect(byName.begin_change.inputSchema.required).toEqual([
+      "repoPath",
+      "actor",
+      "intent",
+    ]);
+    expect(byName.claim_paths.inputSchema.required).toEqual([
+      "repoPath",
+      "id",
+      "paths",
+    ]);
+    expect(byName.checkpoint_change.inputSchema.required).toEqual([
+      "repoPath",
+      "id",
+      "summary",
+    ]);
+    expect(byName.attach_evidence.inputSchema.required).toEqual([
+      "repoPath",
+      "id",
+      "checkpointId",
+      "type",
+      "label",
+      "outcome",
+      "method",
+    ]);
+    expect(byName.submit_change.inputSchema.required).toEqual(["repoPath", "id"]);
+
+    const evidenceProperties = byName.attach_evidence.inputSchema.properties as Record<
+      string,
+      { enum?: string[] }
+    >;
+    expect(evidenceProperties.type.enum).toEqual([
+      "test",
+      "lint",
+      "build",
+      "security",
+      "screenshot",
+      "manual",
+    ]);
+    expect(evidenceProperties.outcome.enum).toEqual(["passed", "failed"]);
+  });
+
+  it("validates input before dispatch and returns command results as JSON text", async () => {
+    const service = createService();
+    const { client } = await connect(service);
+
+    const invalid = await client.callTool({
+      name: "claim_paths",
+      arguments: { repoPath: "/repo", id: "change-1", paths: [] },
+    });
+    expect(invalid.isError).toBe(true);
+    expect(service.claim).not.toHaveBeenCalled();
+
+    const valid = await client.callTool({
+      name: "claim_paths",
+      arguments: { repoPath: "/repo", id: "change-1", paths: ["src/"] },
+    });
+    expect(valid.isError).not.toBe(true);
+    expect(service.claim).toHaveBeenCalledWith({
+      repoPath: "/repo",
+      id: "change-1",
+      paths: ["src/"],
+    });
+    expect(valid.content).toEqual([
+      {
+        type: "text",
+        text: JSON.stringify(
+          { ok: true, repoPath: "/repo", id: "change-1", errors: [] },
+          null,
+          2,
+        ),
+      },
+    ]);
+  });
+});
