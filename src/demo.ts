@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 
 import type { ClaimOverlap, OverlapRecord } from "./claims.js";
 import { initRepo } from "./commands/init.js";
+import type { SubmitChangeResult } from "./commands/submit-change.js";
 import {
   coordinationService,
   type CoordinationState,
@@ -20,6 +21,8 @@ export interface TwoAgentDemoResult {
   agentAChangeSetId: string;
   agentBChangeSetId: string;
   overlap: ClaimOverlap;
+  rejectedSubmission: SubmitChangeResult;
+  successfulSubmission: SubmitChangeResult;
   finalState: CoordinationState;
 }
 
@@ -74,6 +77,34 @@ function assertRepositoryOverlap(
   }
 }
 
+function assertMissingEvidenceRejection(result: SubmitChangeResult): void {
+  const missingEvidence = result.conditions.find(
+    (condition) =>
+      condition.severity === "blocking" &&
+      condition.code === "no-passing-evidence",
+  );
+  if (
+    result.ok ||
+    !missingEvidence ||
+    !result.errors.includes(missingEvidence.message)
+  ) {
+    throw new Error(
+      "Demo assertion failed: the evidence-free submission was not rejected for missing passing evidence.",
+    );
+  }
+}
+
+function assertSuccessfulResubmission(result: SubmitChangeResult): void {
+  const hasBlockingCondition = result.conditions.some(
+    (condition) => condition.severity === "blocking",
+  );
+  if (!result.ok || !result.exportedRef || hasBlockingCondition) {
+    throw new Error(
+      "Demo assertion failed: submission did not succeed after passing evidence was attached.",
+    );
+  }
+}
+
 async function createDemoRepository(repoPath: string): Promise<void> {
   await execFileAsync("git", ["init", "--initial-branch=main", repoPath]);
   await execFileAsync("git", ["config", "user.email", "demo@example.com"], {
@@ -114,7 +145,7 @@ export async function runTwoAgentDemo(
     await createDemoRepository(repoPath);
     const initialized = await initRepo({ repoPath });
     requireResult("Repository initialization", initialized, initialized.stateDir);
-    output("[1/7] Initialized a disposable Git/Jujutsu repository.");
+    output("[1/10] Initialized a disposable Git/Jujutsu repository.");
 
     const begunA = await coordinationService.begin({
       repoPath,
@@ -122,7 +153,7 @@ export async function runTwoAgentDemo(
       intent: AGENT_A_INTENT,
     });
     const agentA = requireResult("Agent A begin", begunA, begunA.changeSet);
-    output(`[2/7] Agent A began: ${AGENT_A_INTENT}`);
+    output(`[2/10] Agent A began: ${AGENT_A_INTENT}`);
 
     const claimA = await coordinationService.claim({
       repoPath,
@@ -145,7 +176,7 @@ export async function runTwoAgentDemo(
       checkpointAResult,
       checkpointAResult.checkpoint,
     );
-    output("[3/7] Agent A claimed src/auth/ and checkpointed its work.");
+    output("[3/10] Agent A claimed src/auth/ and checkpointed its work.");
 
     const begunB = await coordinationService.begin({
       repoPath,
@@ -158,7 +189,7 @@ export async function runTwoAgentDemo(
         "Demo assertion failed: Agents A and B did not receive isolated workspaces.",
       );
     }
-    output(`[4/7] Agent B began in a separate workspace: ${AGENT_B_INTENT}`);
+    output(`[4/10] Agent B began in a separate workspace: ${AGENT_B_INTENT}`);
 
     const claimB = await coordinationService.claim({
       repoPath,
@@ -168,10 +199,10 @@ export async function runTwoAgentDemo(
     requireResult("Agent B claim", claimB, claimB.claimed);
     const overlap = assertExpectedOverlap(claimB.overlaps, agentA.id);
     output(
-      "[5/7] Agent B's independent src/ui/ claim succeeded alongside Agent A.",
+      "[5/10] Agent B's independent src/ui/ claim succeeded alongside Agent A.",
     );
     output(
-      "[6/7] OVERLAP DETECTED: src/auth/session.ts intersects Agent A's src/auth/ claim (advisory; claim permitted).",
+      "[6/10] OVERLAP DETECTED: src/auth/session.ts intersects Agent A's src/auth/ claim (advisory; claim permitted).",
     );
 
     await writeFile(
@@ -184,22 +215,65 @@ export async function runTwoAgentDemo(
       id: agentB.id,
       summary: "Refresh the session UI",
     });
-    requireResult(
+    const checkpointB = requireResult(
       "Agent B checkpoint",
       checkpointBResult,
       checkpointBResult.checkpoint,
     );
 
+    const rejectedSubmission = await coordinationService.submit(
+      repoPath,
+      agentB.id,
+    );
+    assertMissingEvidenceRejection(rejectedSubmission);
+    output(
+      "[7/10] SUBMISSION REJECTED: Agent B has no passing evidence attached to the latest checkpoint.",
+    );
+
+    const evidenceResult = await coordinationService.attachEvidence({
+      repoPath,
+      id: agentB.id,
+      checkpointId: checkpointB.id,
+      type: "test",
+      label: "Session UI tests",
+      outcome: "passed",
+      method: "npm test",
+      output: "Session UI tests passed.",
+    });
+    requireResult(
+      "Agent B evidence attachment",
+      evidenceResult,
+      evidenceResult.evidence,
+    );
+    output(
+      "[8/10] Agent B attached passing test evidence to the latest checkpoint.",
+    );
+
+    const successfulSubmission = await coordinationService.submit(
+      repoPath,
+      agentB.id,
+    );
+    assertSuccessfulResubmission(successfulSubmission);
+    output(
+      "[9/10] RESUBMISSION APPROVED: the evidenced checkpoint was exported as a Git-compatible reference.",
+    );
+
     const finalState = await coordinationService.inspect(repoPath);
     requireResult("Final state inspection", finalState, finalState.activeChanges);
     assertRepositoryOverlap(finalState.overlaps, agentA.id, agentB.id);
-    output("[7/7] Agent B checkpointed; final state retained both active changes.");
-    output("Demo passed: isolated parallel work and advisory overlap detection verified.");
+    output(
+      "[10/10] Final state retained both active changes and their advisory overlap.",
+    );
+    output(
+      "Demo passed: advisory overlap and blocked-then-remediated submission verified.",
+    );
 
     return {
       agentAChangeSetId: agentA.id,
       agentBChangeSetId: agentB.id,
       overlap,
+      rejectedSubmission,
+      successfulSubmission,
       finalState,
     };
   } finally {

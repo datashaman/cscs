@@ -165,9 +165,12 @@ npm run demo
 against a disposable repository. Agent A claims and checkpoints the
 authentication directory; Agent B works independently in the UI directory
 while also claiming an authentication file. The script displays the advisory
-overlap, permits both agents to checkpoint, and exits non-zero immediately if
-the expected overlap is not detected. No manual setup or data editing is
-required, and the disposable repository is removed when the scenario ends.
+overlap, permits both agents to checkpoint, then shows Agent B's submission
+being rejected because the latest checkpoint lacks passing evidence. It
+attaches passing test evidence, resubmits successfully, and exits non-zero
+immediately if any expected gate outcome is absent. No manual setup or data
+editing is required, and the disposable repository is removed when the
+scenario ends.
 
 The interactive terminal clears and re-renders its complete coordination view
 after navigation, refresh, and submission actions. It shows the selected
