@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { getChangeSetById, loadChangeSets, type ChangeSetRecord } from "../store.js";
+import { formatChangeSet } from "./inspect-change-state.js";
 
 export interface ShowChangeOptions {
   repoPath: string;
@@ -52,4 +53,17 @@ export async function showChange(
   }
 
   return { ok: true, repoPath, id, changeSet, errors };
+}
+
+/**
+ * Renders the selected change set as human-readable lines, including its
+ * chronological checkpoint timeline — the terminal-facing view for
+ * `show-change`, sharing the same per-change-set rendering `inspect` uses
+ * so the two views stay consistent.
+ */
+export function formatShowChange(result: ShowChangeResult): string {
+  if (!result.ok) {
+    return `Error: ${result.errors.join(" ")}`;
+  }
+  return formatChangeSet(result.changeSet!).join("\n");
 }

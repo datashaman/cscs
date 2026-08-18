@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { claimPaths } from "../src/commands/claim-paths.js";
 import { beginChange } from "../src/commands/begin-change.js";
+import { checkpointChange } from "../src/commands/checkpoint-change.js";
 import {
   formatChangeState,
   inspectChangeState,
@@ -254,5 +255,51 @@ describe("formatChangeState", () => {
     const result = await inspectChangeState({ repoPath });
     const text = formatChangeState(result);
     expect(text).toContain("Overlaps: none");
+  });
+
+  it("renders 'Checkpoints: none' for a change set with no checkpoints", async () => {
+    await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+    });
+
+    const result = await inspectChangeState({ repoPath });
+    const text = formatChangeState(result);
+    expect(text).toContain("Checkpoints: none");
+  });
+
+  it("renders the checkpoint timeline in chronological (capture) order with timestamps and summaries", async () => {
+    const begun = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+    });
+    const id = begun.changeSet!.id;
+
+    const first = await checkpointChange({
+      repoPath,
+      id,
+      summary: "Extracted the token validator",
+    });
+    const second = await checkpointChange({
+      repoPath,
+      id,
+      summary: "Wired the validator into the login flow",
+    });
+
+    const result = await inspectChangeState({ repoPath });
+    const text = formatChangeState(result);
+
+    expect(text).toContain("Checkpoints:");
+    expect(text).toContain(
+      `${first.checkpoint!.createdAt} [${first.checkpoint!.id}] Extracted the token validator`,
+    );
+    expect(text).toContain(
+      `${second.checkpoint!.createdAt} [${second.checkpoint!.id}] Wired the validator into the login flow`,
+    );
+    expect(text.indexOf(first.checkpoint!.id)).toBeLessThan(
+      text.indexOf(second.checkpoint!.id),
+    );
   });
 });

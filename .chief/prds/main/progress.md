@@ -182,3 +182,13 @@
   - `resolveChangeId` deliberately takes `repoPath` (not a workspace path) since change-id resolution doesn't depend on which workspace's `@` you're near — don't thread a workspace path through here the way `getWorkspaceHead` (US-007) needs one for `@`-relative queries; these two functions have different scoping needs and shouldn't be unified.
   - `locateCheckpoint` reuses the same nested-lookup shape (`changeSet.checkpoints.find(...)`) that will likely be needed again for US-018/US-019 (evidence linked to a specific checkpoint id) — follow the same "known ids" error pattern there too.
 ---
+
+## 2026-08-18 06:45 - US-017
+- Extracted the per-change-set rendering block out of `formatChangeState` (`src/commands/inspect-change-state.ts`) into a new exported `formatChangeSet(changeSet)` function, and added a `Checkpoints:` section to it (or `Checkpoints: none`) — each checkpoint line shows its capture timestamp, id, summary, and Jujutsu change/commit ids, in the array's existing append (chronological) order, per the US-014/US-015 learnings that no new sorting was needed.
+- Added `formatShowChange(result)` to `src/commands/show-change.ts`, reusing `formatChangeSet` so the single-selected-change view (`show-change`) and the repository-wide view (`inspect`) render checkpoints identically. Wired `--json` onto `cscs show-change` in the CLI (`src/cli.ts`), matching the existing `cscs inspect --json` convention — human-readable by default, structured JSON on the flag.
+- Files changed: `src/commands/inspect-change-state.ts`, `src/commands/show-change.ts`, `src/cli.ts`, `tests/inspect-change-state.test.ts`, `tests/show-change.test.ts`, `README.md`.
+- **Learnings for future iterations:**
+  - `formatChangeSet` (in `inspect-change-state.ts`) is now the single shared renderer for "one change set's details" — reuse it (don't duplicate claims/checkpoints formatting) for any future per-change view, e.g. US-025's rich submission summary will likely extend this same function with evidence/dependency/conflict sections rather than writing a new renderer.
+  - No data-model changes were needed — `ChangeSetRecord.checkpoints` (US-014) was already an ordered array with `createdAt`/`summary` on each record (US-015), confirming the US-015 learning that this story would be pure rendering.
+  - `show-change` previously always printed JSON; it now follows the same `--json`/human-readable-default convention as `inspect` (US-012 precedent) — keep using this flag name/shape for any future commands that gain a human-readable view.
+---

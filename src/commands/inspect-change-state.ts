@@ -46,6 +46,47 @@ export async function inspectChangeState(
 }
 
 /**
+ * Renders a single change set's details, including its chronological
+ * checkpoint timeline, as human-readable lines. Shared by `formatChangeState`
+ * (repository-level view, one block per change set) and `show-change`'s
+ * human-readable view of a single selected change, so both surfaces render
+ * the timeline identically.
+ */
+export function formatChangeSet(changeSet: ChangeSetRecord): string[] {
+  const lines: string[] = [];
+  lines.push(`Change set ${changeSet.id} (${changeSet.actor})`);
+  lines.push(`  Intent: ${changeSet.intent}`);
+  lines.push(`  Created: ${changeSet.createdAt}`);
+  lines.push(
+    `  Workspace: ${changeSet.workspace.name} (${changeSet.workspace.path})`,
+  );
+  if (changeSet.claims.length === 0) {
+    lines.push("  Claims: none");
+  } else {
+    lines.push("  Claims:");
+    for (const claim of changeSet.claims) {
+      lines.push(
+        `    - ${claim.path} [${claim.scope}] (claimed ${claim.claimedAt})`,
+      );
+    }
+  }
+  if (changeSet.checkpoints.length === 0) {
+    lines.push("  Checkpoints: none");
+  } else {
+    lines.push("  Checkpoints:");
+    // Checkpoints are appended in capture order (see `addCheckpoint` in
+    // store.ts), so this is already the chronological timeline.
+    for (const checkpoint of changeSet.checkpoints) {
+      lines.push(
+        `    - ${checkpoint.createdAt} [${checkpoint.id}] ${checkpoint.summary}` +
+          ` (change ${checkpoint.changeId}, commit ${checkpoint.commitId})`,
+      );
+    }
+  }
+  return lines;
+}
+
+/**
  * Renders the same information `inspectChangeState` returns as structured
  * data into a human-readable view for the terminal interface, so nothing
  * about active changes/claims is available only via free-text output that
@@ -61,22 +102,7 @@ export function formatChangeState(result: InspectChangeStateResult): string {
 
   const lines: string[] = [];
   for (const changeSet of result.changeSets) {
-    lines.push(`Change set ${changeSet.id} (${changeSet.actor})`);
-    lines.push(`  Intent: ${changeSet.intent}`);
-    lines.push(`  Created: ${changeSet.createdAt}`);
-    lines.push(
-      `  Workspace: ${changeSet.workspace.name} (${changeSet.workspace.path})`,
-    );
-    if (changeSet.claims.length === 0) {
-      lines.push("  Claims: none");
-    } else {
-      lines.push("  Claims:");
-      for (const claim of changeSet.claims) {
-        lines.push(
-          `    - ${claim.path} [${claim.scope}] (claimed ${claim.claimedAt})`,
-        );
-      }
-    }
+    lines.push(...formatChangeSet(changeSet));
     lines.push("");
   }
 

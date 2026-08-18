@@ -25,10 +25,13 @@ Early-stage POC. Implemented so far:
   never share working-copy state. Workspace creation failures (e.g. an
   invalid `--base-revision`) are cleaned up automatically and reported as a
   recoverable error, without persisting the change set.
-- `cscs show-change <path> <id>` — looks up a change set by the stable id
-  returned from `begin-change`, so later operations can reference it
-  unambiguously. Reports a clear error (including known ids) when the id
-  is not found.
+- `cscs show-change <path> <id> [--json]` — looks up a change set by the
+  stable id returned from `begin-change`, so later operations can reference
+  it unambiguously. Reports a clear error (including known ids) when the id
+  is not found. Prints a human-readable view by default — including the
+  change set's chronological checkpoint timeline (each checkpoint's
+  timestamp and summary, in capture order) — pass `--json` for the same
+  information as structured data.
 - `cscs workspace <path> <id>` — returns structured JSON workspace details
   for a change set: name, path, base revision, and the *current* Jujutsu
   change/commit ids (queried live from that workspace, not just what was
@@ -52,11 +55,12 @@ Early-stage POC. Implemented so far:
 - `cscs inspect <path> [--json]` — inspects all active change sets and their
   claims across the repository, so concurrent work can be understood at a
   glance. Prints a human-readable view by default (actor, intent, workspace,
-  and claims per change set); pass `--json` for the same information as
-  structured data. The result also includes an `overlaps` list of every
-  claim collision across all active change sets — each record names both
-  change-set ids/actors and the exact overlapping path and scope, and is
-  queryable independent of which change set (if any) is currently selected.
+  claims, and checkpoint timeline per change set); pass `--json` for the
+  same information as structured data. The result also includes an
+  `overlaps` list of every claim collision across all active change sets —
+  each record names both change-set ids/actors and the exact overlapping
+  path and scope, and is queryable independent of which change set (if any)
+  is currently selected.
 - `cscs checkpoint <path> <id> --summary <summary>` — captures the change
   set's current workspace state as a checkpoint. Jujutsu has no staging area,
   so this requires no manual `git add`/`jj commit` step: querying the

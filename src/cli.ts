@@ -4,7 +4,7 @@ import { Command } from "commander";
 import { initRepo } from "./commands/init.js";
 import { resetRepo } from "./commands/reset.js";
 import { beginChange } from "./commands/begin-change.js";
-import { showChange } from "./commands/show-change.js";
+import { formatShowChange, showChange } from "./commands/show-change.js";
 import { getWorkspaceDetails } from "./commands/workspace-details.js";
 import { claimPaths } from "./commands/claim-paths.js";
 import { checkpointChange } from "./commands/checkpoint-change.js";
@@ -93,9 +93,15 @@ program
     "path to the local Git repository the POC was initialized against",
   )
   .argument("<id>", "the change-set id to look up")
-  .action(async (path: string, id: string) => {
+  .option(
+    "--json",
+    "output structured JSON instead of the human-readable view",
+  )
+  .action(async (path: string, id: string, opts: { json?: boolean }) => {
     const result = await showChange({ repoPath: path, id });
-    console.log(JSON.stringify(result, null, 2));
+    console.log(
+      opts.json ? JSON.stringify(result, null, 2) : formatShowChange(result),
+    );
     if (!result.ok) {
       process.exitCode = 1;
     }
