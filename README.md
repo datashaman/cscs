@@ -97,6 +97,12 @@ Early-stage POC. Implemented so far:
   its freshness label in an `Evidence:` section. `getPassingCurrentEvidence`
   returns only the evidence a submission gate should count: passing and
   attached to the latest checkpoint.
+- `cscs submit-change <path> <id>` — submits a change set for review. This is
+  the first submission gate: it rejects with a clear, recoverable error (and
+  performs no Git-compatible export) when the change set has zero
+  checkpoints, since there is nothing recoverable to review yet. Further
+  submission gates (passing evidence, overlap reporting, warning-vs-blocking
+  distinctions) land in later stories and extend this same command.
 
 ## Usage
 
