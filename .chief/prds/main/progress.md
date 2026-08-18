@@ -1,4 +1,12 @@
 ## Codebase Patterns
+- Keep every disposable prototype runtime artifact under `getStateDir(repoPath)` (`.cscs/`); the reset operation deliberately removes that one boundary while preserving source files and Git/Jujutsu repository metadata.
+- Scripted demonstrations should exercise the real `CoordinationService` against a disposable Git/Jujutsu repository, assert expected observable outcomes immediately, and remove the temporary repository in `finally`; keep generated IDs and paths out of evaluator-facing output so repeated runs are deterministic.
+- Route all MCP mutations through one adapter helper that re-inspects `CoordinationService` after the command and enriches JSON text with a normalized `changeSetId`, fresh `stateSummary`, and structured recovery guidance on failure; keep lifecycle commands unaware of MCP response concerns.
+- Annotate every MCP tool explicitly with all four protocol hints: local repository operations use `openWorldHint: false`; additive append/create operations use `destructiveHint: false` and `idempotentHint: false`; operations that replace a stable reference use `destructiveHint: true` and may be idempotent when retrying the same target has no additional effect.
+- Build MCP adapters with an injectable `createMcpServer(service)` factory and test them through the SDK's linked `InMemoryTransport`; use strict Zod object schemas so generated tool JSON Schema rejects undeclared properties.
+- Interface adapters (interactive terminal and future MCP) should depend only on `CoordinationService` (`src/coordination-service.ts`); expose read-model derivations such as submission eligibility there and keep keyboard/rendering layers free of store, policy, and lifecycle command imports.
+- When Jujutsu CLI syntax differs by release, query `jj --version`, parse the installed semantic version, and select the compatible argv in the repository adapter; cover each supported syntax branch with a dependency-injected runner test.
+- Reviewer-facing state should be projected once with `buildReviewSummary` (`src/review-summary.ts`) and consumed by structured/MCP-facing command results and terminal renderers; keep freshness/conflict joins out of interface layers.
 - Project is a TypeScript/Node ESM package (`"type": "module"`, `NodeNext` module resolution). Use `.js` extensions in relative imports even though source files are `.ts`.
 - CLI entry point is `src/cli.ts` using `commander`; run ad hoc via `npx tsx src/cli.ts <args>` or `npm run cli -- <args>`.
 - Quality gates: `npm run typecheck` (tsc --noEmit), `npm run lint` (eslint flat config in `eslint.config.js`), `npm test` (vitest).
@@ -263,4 +271,130 @@
   - Chose to *add* `conditions` alongside `errors`/`overlaps` rather than replacing them — this avoided any breaking change to the existing gate-order tests (which assert on `errors.join(" ")` message text) while still satisfying "each condition clearly labeled blocking or advisory" via the new field. If a future story needs a single source of truth, `conditions` already carries everything `errors` does (as `blocking` entries) plus everything `overlaps` does (as `advisory` entries) — `errors`/`overlaps` could be derived from it then rather than the reverse.
   - `formatSubmitChange` is the first human-readable renderer for `submit-change`; it's deliberately separate from `formatChangeSet` (`src/commands/inspect-change-state.ts`) since submission output is about *conditions*, not claims/checkpoints/evidence — don't try to merge them.
   - No new user stories remain in this PRD area around submission; remaining pending stories are unrelated POC surfaces (check `prd.json` for the next-priority pending story before assuming otherwise).
+---
+
+## 2026-08-18 07:01 SAST - US-025
+- Added `ChangeSetReviewSummary` and `buildReviewSummary` in `src/review-summary.ts`, providing one structured reviewer projection with intent, claims, ordered checkpoint history, evidence plus derived freshness, dependency change-set IDs, and only the overlap/conflict records involving that change set.
+- `inspectChangeState` now returns a `summaries` collection for its structured/MCP-facing contract, while the terminal formatter renders the same projection with explicit Dependencies and Conflicts sections. `submitChange` now returns that summary for every known change set (approved or gate-rejected), and its terminal output renders it under `Review summary:`.
+- Added persisted `dependencies: string[]` state initialized on new change sets, with read-time normalization to `[]` for state files created before US-025. Dependency mutation remains outside the current lifecycle surface rather than being invented in this story.
+- Files changed: `src/review-summary.ts` (new), `src/store.ts`, `src/commands/begin-change.ts`, `src/commands/inspect-change-state.ts`, `src/commands/submit-change.ts`, `tests/inspect-change-state.test.ts`, `tests/submit-change.test.ts`, `tests/show-change.test.ts`, `tests/store.test.ts`, `README.md`.
+- Quality checks: `npm run typecheck`, `npm run lint`, and `npm test` all passed (14 files / 128 tests). Commit: `5f0ee87` (`feat: US-025 - Rich submission summary for reviewers`).
+- **Learnings for future iterations:**
+  - The MCP server itself is deliberately US-028; `inspectChangeState` is the existing structured coordination-service operation intended to back `inspect_change_state`. US-028 should serialize its `summaries` field directly rather than rebuilding reviewer state in the MCP layer.
+  - Repository-wide overlaps are retained for independent querying, while each review summary filters them into per-change `conflicts`; preserve both shapes because they serve different callers.
+  - Old JSON prototype state needs normalization when required fields are added. `loadChangeSets` now defaults absent `dependencies` to `[]`, which is the pattern to follow for future additive state fields.
+---
+
+## 2026-08-18 07:05 SAST - US-026
+- Added `exportGitReference` to the Jujutsu repository adapter (`src/jujutsu.ts`). Successful submission creates or moves `refs/heads/cscs/changes/<change-set-id>` to the latest checkpoint's stable Jujutsu change ID, explicitly runs `jj git export`, and returns/renders the exported reference. Export failures are surfaced as a blocking `git-export-failed` submission condition.
+- Made the adapter query and parse `jj --version` at runtime: Jujutsu 0.22+ uses `jj bookmark set`, while older installations use the former `jj branch set` syntax. Both paths use `--allow-backwards` so an existing namespaced reference can be updated safely.
+- Added fast dependency-injected adapter tests for modern, legacy, malformed-version, and command-failure paths, plus a real colocated Git/Jujutsu integration assertion proving the submitted file is visible through plain `git log` and `git show` without POC tooling. Documented the reference and inspection commands in the README.
+- Files changed: `src/jujutsu.ts`, `src/commands/submit-change.ts`, `tests/jujutsu.test.ts` (new), `tests/submit-change.test.ts`, `README.md`.
+- Quality checks: `npm run typecheck`, `npm run lint`, and `npm test` all passed (15 files / 132 tests). Commit: `51c3f21` (`feat: US-026 - Git-compatible export on submission`).
+- **Learnings for future iterations:**
+  - Jujutsu renamed `branch` to `bookmark` in 0.22; keep the version boundary centralized in `exportGitReference` rather than scattering command selection through submission code.
+  - Jujutsu bookmarks map to Git branches in colocated repositories, so the Jujutsu name `cscs/changes/<id>` becomes the ordinary Git ref `refs/heads/cscs/changes/<id>`; plain Git can address it by either the full ref or the short branch name.
+  - Current colocated Jujutsu automatically exports bookmark mutations, but retaining an explicit `jj git export` makes the repository-adapter operation clear and supports older behavior.
+---
+
+## 2026-08-18 07:11 SAST - US-027
+- Added a canonical `CoordinationService` façade that returns the complete terminal read model: selected change, all active reviewer summaries, latest checkpoints, evidence freshness, overlaps, and side-effect-free submission eligibility. Extracted submission-policy evaluation into `evaluateSubmissionEligibility` so both inspection and actual submission use exactly the same rules.
+- Added `cscs terminal <path>`, an interactive raw-key terminal that clears and fully re-renders on initial load and after navigation, refresh, and submit actions. It supports arrow/`j`/`k` selection, `s` submit, `r` refresh, and `q` quit, and imports no store or lifecycle command modules.
+- Added focused renderer/interaction tests proving every required state section is visible, every render clears the screen, and all reads/mutations go through an injected coordination service. Extended the inspection integration test to verify real latest-checkpoint, evidence-freshness, overlap advisory, and eligibility projections.
+- Files changed: `src/coordination-service.ts` (new), `src/interactive-terminal.ts` (new), `src/commands/submit-change.ts`, `src/cli.ts`, `tests/interactive-terminal.test.ts` (new), `tests/inspect-change-state.test.ts`, `README.md`.
+- Quality checks: `npm run typecheck`, `npm run lint`, and `npm test` all passed (16 files / 134 tests).
+- **Learnings for future iterations:**
+  - `evaluateSubmissionEligibility` is a pure, non-exporting policy query; interfaces that need readiness must call it through `CoordinationService.inspect` rather than invoking `submitChange` speculatively or duplicating checkpoint/evidence rules.
+  - `runInteractiveTerminal` accepts injected input, output, and service ports, so raw-key behavior and clear/re-render guarantees can be tested without spawning a real TTY. Keep future interactive actions behind the same injected service interface.
+  - US-028 can wrap `CoordinationService` as the MCP adapter boundary. Lifecycle methods beyond inspect/submit should be added to that service as MCP tools are introduced, preserving the canonical-agent-API/product-principle boundary.
+---
+
+## 2026-08-18 07:17 SAST - US-028
+- Added a local stdio MCP server with exactly six dedicated lifecycle tools: `inspect_change_state`, `begin_change`, `claim_paths`, `checkpoint_change`, `attach_evidence`, and `submit_change`. Every registration has a title, focused description, and strict Zod input schema with non-empty required strings, non-empty claim arrays, and fixed evidence type/outcome enums.
+- Extended `CoordinationService` with begin, claim, checkpoint, and evidence operations so every MCP handler uses the same canonical application boundary as the interactive terminal. Added the `cscs-mcp`/`npm run mcp` entrypoint and documented it.
+- Added in-memory MCP protocol tests proving the exact tool list, metadata/schema shape, evidence enums, validation-before-dispatch behavior, and JSON text results.
+- Files changed: `src/mcp-server.ts` (new), `src/mcp-cli.ts` (new), `src/coordination-service.ts`, `src/interactive-terminal.ts`, `tests/mcp-server.test.ts` (new), `tests/interactive-terminal.test.ts`, `package.json`, `package-lock.json`, `README.md`.
+- Quality checks: `npm run build`, `npm run typecheck`, `npm run lint`, and `npm test` all passed (17 files / 137 tests). Commit: `79d3edb` (`feat: US-028 - Dedicated MCP tool per lifecycle action`).
+- **Learnings for future iterations:**
+  - The MCP SDK's `registerTool` accepts a full strict Zod object; this produces `additionalProperties: false` in the advertised JSON Schema while preserving parsed/typed handler input.
+  - `InMemoryTransport.createLinkedPair()` exercises real MCP initialization, tool listing, input validation, and calls without spawning a subprocess; use it for later MCP annotations/result-contract stories.
+  - US-029 should add MCP annotations to these same six registrations without changing their names or schemas. US-030 can extend `jsonResult` and mutation handlers with updated summaries/recovery guidance while retaining JSON text compatibility.
+---
+
+## 2026-08-18 07:21 SAST - US-029
+- Added explicit MCP protocol annotations to all six lifecycle tools. `inspect_change_state` is marked read-only and closed-world; all five lifecycle actions are marked mutating and closed-world. Begin, claim, checkpoint, and evidence operations are additive/non-destructive and non-idempotent, while submission is destructive because it may replace its namespaced Git reference and idempotent because retrying the same target has no additional effect.
+- Added an in-memory MCP protocol test that asserts the exact annotations advertised through `tools/list`, covering the read/write boundary and each mutating tool's destructive, idempotent, and open-world hints.
+- Files changed: `src/mcp-server.ts`, `tests/mcp-server.test.ts`.
+- Quality checks: `npm run build`, `npm run typecheck`, `npm run lint`, and `npm test` all passed (17 files / 138 tests). Commit: `235b7dc` (`feat: US-029 - Separated and annotated read/write MCP operations`).
+- **Learnings for future iterations:**
+  - MCP annotation defaults are intentionally conservative (`readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: false`, `openWorldHint: true`), so explicitly advertise all four hints instead of relying on defaults that misclassify local additive operations.
+  - `destructiveHint` and `idempotentHint` describe different axes: `submit_change` can replace an existing Git ref (destructive) while still being safe to retry with the same arguments (idempotent).
+  - Test annotations through `Client.listTools()` over the existing linked `InMemoryTransport`, ensuring hosts see the intended metadata after SDK serialization rather than only checking registration source objects.
+---
+
+## 2026-08-18 07:26 SAST - US-030
+- Added a shared MCP mutation response adapter that preserves each command result while always adding the affected `changeSetId` (explicitly `null` when creation failed before an ID existed) and a fresh post-operation `stateSummary` obtained through `CoordinationService.inspect`. Applied it to all five mutation tools.
+- Enriched failed command and inspection results with structured `recovery` guidance, including the exact `inspect_change_state` discovery action plus currently valid change-set and relevant checkpoint IDs. Unexpected service exceptions are also converted to actionable JSON MCP errors rather than escaping as opaque failures.
+- Expanded in-memory protocol coverage across `begin_change`, `claim_paths`, `checkpoint_change`, `attach_evidence`, and `submit_change`, and documented the response/recovery contract in the README.
+- Files changed: `src/mcp-server.ts`, `tests/mcp-server.test.ts`, `README.md`.
+- Quality checks: `npm run build`, `npm run typecheck`, `npm run lint`, and `npm test` all passed (17 files / 144 tests). Commit: `5aa649f` (`feat: US-030 - Structured results with recovery guidance`).
+- **Learnings for future iterations:**
+  - Post-mutation state must be fetched after the command completes through the service boundary; command-returned `changeSet` data alone lacks repository-wide active IDs, conflicts, and submission eligibility.
+  - A failed `begin_change` legitimately has no affected ID, so the stable MCP envelope represents that case as `changeSetId: null` instead of omitting the field and forcing callers to branch on response shape.
+  - The MCP SDK turns strict Zod input failures into an `isError` response before invoking the handler; its generated message identifies the invalid field and constraint, while domain/ID errors go through the adapter's richer structured recovery object.
+---
+
+## 2026-08-18 07:31 SAST - US-031
+- Added `npm run demo`, which creates a disposable real Git repository, initializes colocated Jujutsu/CSCS state, and drives Agents A and B through the canonical begin/claim/checkpoint sequence using `CoordinationService`. Agent A claims `src/auth/`; Agent B successfully claims independent `src/ui/` work while its `src/auth/session.ts` claim produces a permitted advisory overlap.
+- The scenario asserts the expected overlap synchronously as soon as Agent B claims paths and fails immediately if it is absent. It also asserts workspace isolation and rechecks the repository-wide overlap in the final coordination state before printing a deterministic seven-step evaluator transcript. Temporary state is removed in `finally` on success or failure.
+- Added real integration coverage for the full scenario plus a focused negative test proving a missing overlap throws the fail-fast assertion. Documented the single demo command and its cleanup behavior.
+- Files changed: `src/demo.ts` (new), `src/demo-cli.ts` (new), `tests/demo.test.ts` (new), `package.json`, `README.md`.
+- Quality checks: `npm run demo`, `npm run build`, `npm run typecheck`, `npm run lint`, and `npm test` all passed (18 files / 146 tests). Commit: `da9c167` (`feat: US-031 - Deterministic two-agent demonstration`).
+- **Learnings for future iterations:**
+  - Keep extending `runTwoAgentDemo` for US-032 rather than introducing a second scenario command; Agent A and Agent B already finish with current checkpoints, so the evidence-gate rejection/remediation steps can continue directly from this state.
+  - Generated UUIDs, timestamps, workspace paths, and temporary paths are returned for assertions but intentionally omitted from console output, making the evaluator-visible transcript stable across runs without weakening production ID generation.
+  - The immediate `assertExpectedOverlap` checks the command response, while the final repository assertion checks `CoordinationService.inspect`; retaining both proves synchronous warning behavior and durable repository-wide visibility through public boundaries.
+---
+
+## 2026-08-18 07:35 SAST - US-032
+- Extended the deterministic two-agent demonstration through the evidence gate: Agent B's first submission is rejected after checkpointing because no passing evidence is attached, then passing test evidence is attached to that exact checkpoint and the resubmission succeeds with a Git-compatible exported reference. The scenario asserts the blocking `no-passing-evidence` condition and matching rejection error immediately, then asserts approval, absence of blocking conditions, and export on remediation before reporting success.
+- Expanded the real integration test to assert both submission results and the evaluator-facing rejection/remediation transcript; updated the README's demo description to document the complete blocked-then-remediated flow.
+- Files changed: `src/demo.ts`, `tests/demo.test.ts`, `README.md`.
+- Quality checks: `npm run demo`, `npm run build`, `npm run typecheck`, `npm run lint`, and `npm test` all passed (18 files / 146 tests). Commit: `b32addc` (`feat: US-032 - Demonstration shows blocked submission and remediation`).
+- **Learnings for future iterations:**
+  - `submitChange` exports references under `refs/heads/cscs/changes/<change-set-id>`; integration assertions should use that full namespace rather than assuming the shorter display-oriented `cscs/changes/...` form.
+  - Returning the rejected and successful `SubmitChangeResult` objects from `runTwoAgentDemo` lets tests prove exact gate codes, errors, and export outcomes while the transcript remains deterministic and free of generated identifiers.
+  - An advisory overlap remains present on a successful evidenced submission, so the scenario demonstrates both policy severities together: missing evidence blocks, while overlap is retained and reported without preventing export.
+---
+
+## 2026-08-18 07:40 SAST - US-033
+- Added the documented `npm run prototype -- /path/to/existing/git/repo` package script as the single-command launcher for the interactive terminal, alongside the existing separate `npm run demo` deterministic scenario command.
+- Updated the README usage path and explicitly identified the two evaluator entry points without duplicating terminal or demonstration logic.
+- Files changed: `package.json`, `README.md`.
+- Quality checks: `npm run prototype -- --help`, `npm run demo`, `npm run build`, `npm run typecheck`, `npm run lint`, and the full test suite with a two-fork pool all passed (18 files / 146 tests). Commit: `9e1f433` (`feat: US-033 - One command each for prototype and demonstration`).
+- **Learnings for future iterations:**
+  - Keep evaluator entry points as named package scripts that delegate to the existing CLI/application boundary; this makes the intended POC surfaces discoverable without creating parallel implementations.
+  - The subprocess-heavy suite can exceed its 10-second hook timeout under default full parallelism on this machine. An explicit two-fork Vitest pool completes all 146 tests reliably; the initial default run's three hook timeouts were resource-contention flakes.
+---
+
+## 2026-08-18 07:44 SAST - US-034
+- Added `npm run reset -- <path>` as the evaluator-facing reset command and documented its exact deletion boundary: the complete `.cscs/` runtime-state tree, including the current `changes.json` store, isolated workspaces, and any SQLite database artifacts placed there. Documentation also identifies everything preserved and the init command for starting the next experiment.
+- Strengthened reset integration coverage to populate the real state store and a real Jujutsu change-set workspace, add a SQLite-shaped state artifact, and prove reset removes all of them while preserving tracked and untracked source contents, the tracked Git tree/history, and `.jj/` metadata. Confirmed the already-clean path remains idempotent.
+- Files changed: `package.json`, `README.md`, `tests/reset.test.ts`.
+- Quality checks: focused reset tests, `npm run build`, `npm run typecheck`, `npm run lint`, the full test suite (18 files / 146 tests), and a direct invocation of `npm run reset -- <temporary-path>` all passed. Commit: `1a6e46c` (`feat: US-034 - Documented reset operation`).
+- **Learnings for future iterations:**
+  - The persisted store is currently `.cscs/changes.json`, not SQLite, but reset is storage-format independent because it deletes the containing `.cscs/` boundary; a future SQLite migration requires no reset change as long as it follows `getStateDir`.
+  - Git porcelain status cannot be expected to remain byte-for-byte identical across reset because deleting the untracked `.cscs/` tree intentionally removes it from status. Verify source safety using tracked-tree/history comparisons plus explicit tracked and untracked source-content assertions instead.
+  - Exported submission references and `.jj/` are repository metadata rather than disposable runtime state and are intentionally preserved; the README now states this boundary explicitly.
+---
+
+## 2026-08-18 07:47 SAST - US-035
+- Documented the complete off-ramp from the POC: inspect source/history and exported `cscs/changes/*` branches with ordinary Git, remove `.cscs/` with or without the POC package installed, optionally remove colocated `.jj/` metadata for a Git-only repository, or retain Jujutsu and forget removed workspace records before continuing.
+- Strengthened reset integration coverage to preserve an exported change-set branch and prove the repository accepts a normal staged Git commit after the prototype directory is removed, in addition to the existing source/tree/history preservation checks.
+- Files changed: `README.md`, `tests/reset.test.ts`.
+- Quality checks: focused reset tests, `npm run typecheck`, `npm run lint`, and the full test suite all passed (18 files / 146 tests). Commit: `49c607c` (`feat: US-035 - Documented route back to plain Git`).
+- **Learnings for future iterations:**
+  - Jujutsu 0.44 does not support `jj workspace forget --stale`; portable removal guidance should use `jj workspace list` followed by `jj workspace forget <removed-workspace-name>...`.
+  - A complete reversibility check should prove continued mutation, not only byte-for-byte preservation: creating a post-reset Git commit demonstrates that the remaining repository is operational, while resolving an exported ref demonstrates submission history remains reachable.
+  - `.jj/` can be retained for continued Jujutsu use or removed for a Git-only workflow; neither choice affects the `.git/` object database or exported Git references.
 ---
