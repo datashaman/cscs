@@ -157,9 +157,13 @@ condition generically.
 ```sh
 npm install
 npm run cli -- init /path/to/existing/git/repo
-npm run cli -- terminal /path/to/existing/git/repo
+npm run prototype -- /path/to/existing/git/repo
 npm run demo
 ```
+
+`npm run prototype -- /path/to/existing/git/repo` launches the interactive
+terminal against a repository initialized with the preceding command. This is
+the single package-script entry point for evaluating the live prototype.
 
 `npm run demo` runs the deterministic two-agent scenario from start to finish
 against a disposable repository. Agent A claims and checkpoints the
