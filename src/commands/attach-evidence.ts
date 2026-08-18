@@ -6,8 +6,10 @@ import {
   addEvidence,
   getChangeSetById,
   loadChangeSets,
+  EVIDENCE_OUTCOMES,
   EVIDENCE_TYPES,
   type ChangeSetRecord,
+  type EvidenceOutcome,
   type EvidenceRecord,
   type EvidenceType,
 } from "../store.js";
@@ -35,6 +37,10 @@ export interface AttachEvidenceResult {
 
 function isEvidenceType(value: string): value is EvidenceType {
   return (EVIDENCE_TYPES as readonly string[]).includes(value);
+}
+
+function isEvidenceOutcome(value: string): value is EvidenceOutcome {
+  return (EVIDENCE_OUTCOMES as readonly string[]).includes(value);
 }
 
 export async function attachEvidence(
@@ -81,8 +87,10 @@ export async function attachEvidence(
   }
 
   const outcome = options.outcome?.trim() ?? "";
-  if (!outcome) {
-    errors.push("An evidence outcome is required.");
+  if (!isEvidenceOutcome(outcome)) {
+    errors.push(
+      `Evidence outcome must be one of: ${EVIDENCE_OUTCOMES.join(", ")}. Received: "${outcome}".`,
+    );
     return { ok: false, repoPath, id, checkpointId, errors };
   }
 

@@ -35,12 +35,16 @@ export const EVIDENCE_TYPES = [
 
 export type EvidenceType = (typeof EVIDENCE_TYPES)[number];
 
+export const EVIDENCE_OUTCOMES = ["passed", "failed"] as const;
+
+export type EvidenceOutcome = (typeof EVIDENCE_OUTCOMES)[number];
+
 export interface EvidenceRecord {
   id: string;
   checkpointId: string;
   type: EvidenceType;
   label: string;
-  outcome: string;
+  outcome: EvidenceOutcome;
   method: string;
   output: string;
   createdAt: string;
@@ -155,4 +159,28 @@ export async function addEvidence(
   changeSet.evidence = [...changeSet.evidence, evidence];
   await saveChangeSets(repoPath, changeSets);
   return changeSet;
+}
+
+/**
+ * The change set's most recent checkpoint (last in the append-ordered
+ * `checkpoints` array), or `undefined` if none has been captured yet.
+ */
+export function getLatestCheckpoint(
+  changeSet: ChangeSetRecord,
+): CheckpointRecord | undefined {
+  return changeSet.checkpoints[changeSet.checkpoints.length - 1];
+}
+
+/**
+ * Evidence is stale for submission purposes once a newer checkpoint has
+ * been captured than the one it was attached to — staleness is derived
+ * from the change set's current checkpoint history, not stored on the
+ * evidence record itself.
+ */
+export function isEvidenceStale(
+  changeSet: ChangeSetRecord,
+  evidence: EvidenceRecord,
+): boolean {
+  const latest = getLatestCheckpoint(changeSet);
+  return latest === undefined || evidence.checkpointId !== latest.id;
 }

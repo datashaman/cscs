@@ -80,10 +80,15 @@ Early-stage POC. Implemented so far:
   attaches validation evidence to a specific checkpoint (not just the change
   set as a whole), so readiness is machine-readable. `--type` must be one of
   `test`, `lint`, `build`, `security`, `screenshot`, or `manual`. `--label`,
-  `--outcome`, and `--method` are required; `--output` is optional concise
-  output from the method/command and defaults to an empty string. Reports a
-  clear error (including known checkpoint ids) if the checkpoint does not
-  belong to the change set.
+  `--outcome`, and `--method` are required; `--outcome` must be `passed` or
+  `failed` and, once recorded, an evidence record is never mutated in place.
+  `--output` is optional concise output from the method/command and defaults
+  to an empty string. Reports a clear error (including known checkpoint ids)
+  if the checkpoint does not belong to the change set. Evidence is attached
+  to the checkpoint it was recorded against; capturing a *new* checkpoint on
+  the change set makes that evidence stale for submission purposes (it no
+  longer counts as current — see `isEvidenceStale`/`getLatestCheckpoint` in
+  `src/store.ts`), even though the outcome value itself never changes.
 
 ## Usage
 

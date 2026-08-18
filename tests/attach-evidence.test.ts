@@ -163,7 +163,41 @@ describe("attachEvidence", () => {
     });
 
     expect(result.ok).toBe(false);
-    expect(result.errors[0]).toMatch(/outcome is required/);
+    expect(result.errors[0]).toMatch(/outcome must be one of/);
+  });
+
+  it("rejects an evidence outcome outside passed/failed", async () => {
+    const result = await attachEvidence({
+      repoPath,
+      id: changeId,
+      checkpointId,
+      type: "test",
+      label: "unit tests",
+      outcome: "success",
+      method: "npm test",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.evidence).toBeUndefined();
+    expect(result.errors[0]).toMatch(/outcome must be one of/);
+
+    const persisted = await loadChangeSets(repoPath);
+    expect(persisted[0].evidence).toEqual([]);
+  });
+
+  it.each(["passed", "failed"])("accepts the %s outcome", async (outcome) => {
+    const result = await attachEvidence({
+      repoPath,
+      id: changeId,
+      checkpointId,
+      type: "test",
+      label: "unit tests",
+      outcome,
+      method: "npm test",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.evidence!.outcome).toBe(outcome);
   });
 
   it("rejects evidence with no method", async () => {
