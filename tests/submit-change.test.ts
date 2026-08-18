@@ -161,6 +161,20 @@ describe("submitChange", () => {
     expect(result.conditions).toEqual([]);
     expect(formatSubmitChange(result)).toMatch(/APPROVED/);
     expect(result.changeSet?.id).toBe(changeId);
+    expect(result.summary).toEqual(
+      expect.objectContaining({
+        id: changeId,
+        intent: "Refactor the auth module",
+        claims: [],
+        checkpointHistory: [checkpoint.checkpoint],
+        dependencies: [],
+        conflicts: [],
+      }),
+    );
+    expect(result.summary?.evidence).toEqual([
+      expect.objectContaining({ freshness: "passing-current" }),
+    ]);
+    expect(formatSubmitChange(result)).toContain("Review summary:");
   });
 
   it("reports an active overlap involving the change set without blocking submission", async () => {
@@ -205,6 +219,7 @@ describe("submitChange", () => {
         code: "unresolved-overlap",
       }),
     ]);
+    expect(result.summary?.conflicts).toEqual(result.overlaps);
     expect(formatSubmitChange(result)).toMatch(/\[ADVISORY\]/);
   });
 

@@ -3,10 +3,13 @@ import { resolve } from "node:path";
 
 import { findAllClaimOverlaps, type OverlapRecord } from "../claims.js";
 import {
-  classifyEvidenceFreshness,
   loadChangeSets,
   type ChangeSetRecord,
 } from "../store.js";
+import {
+  buildReviewSummary,
+  type ChangeSetReviewSummary,
+} from "../review-summary.js";
 
 export interface InspectChangeStateOptions {
   repoPath: string;
@@ -17,6 +20,7 @@ export interface InspectChangeStateResult {
   repoPath: string;
   changeSets: ChangeSetRecord[];
   overlaps: OverlapRecord[];
+  summaries: ChangeSetReviewSummary[];
   errors: string[];
 }
 
@@ -36,17 +40,34 @@ export async function inspectChangeState(
     const pathStat = await stat(repoPath);
     if (!pathStat.isDirectory()) {
       errors.push(`Path is not a directory: ${repoPath}`);
-      return { ok: false, repoPath, changeSets: [], overlaps: [], errors };
+      return {
+        ok: false,
+        repoPath,
+        changeSets: [],
+        overlaps: [],
+        summaries: [],
+        errors,
+      };
     }
   } catch {
     errors.push(`Path does not exist: ${repoPath}`);
-    return { ok: false, repoPath, changeSets: [], overlaps: [], errors };
+    return {
+      ok: false,
+      repoPath,
+      changeSets: [],
+      overlaps: [],
+      summaries: [],
+      errors,
+    };
   }
 
   const changeSets = await loadChangeSets(repoPath);
   const overlaps = findAllClaimOverlaps(changeSets);
+  const summaries = changeSets.map((changeSet) =>
+    buildReviewSummary(changeSet, overlaps),
+  );
 
-  return { ok: true, repoPath, changeSets, overlaps, errors };
+  return { ok: true, repoPath, changeSets, overlaps, summaries, errors };
 }
 
 /**
@@ -57,45 +78,69 @@ export async function inspectChangeState(
  * the timeline identically.
  */
 export function formatChangeSet(changeSet: ChangeSetRecord): string[] {
+  return formatReviewSummary(buildReviewSummary(changeSet, []));
+}
+
+/** Renders the structured review summary without re-deriving any state. */
+export function formatReviewSummary(summary: ChangeSetReviewSummary): string[] {
   const lines: string[] = [];
-  lines.push(`Change set ${changeSet.id} (${changeSet.actor})`);
-  lines.push(`  Intent: ${changeSet.intent}`);
-  lines.push(`  Created: ${changeSet.createdAt}`);
+  lines.push(`Change set ${summary.id} (${summary.actor})`);
+  lines.push(`  Intent: ${summary.intent}`);
+  lines.push(`  Created: ${summary.createdAt}`);
   lines.push(
-    `  Workspace: ${changeSet.workspace.name} (${changeSet.workspace.path})`,
+    `  Workspace: ${summary.workspace.name} (${summary.workspace.path})`,
   );
-  if (changeSet.claims.length === 0) {
+  if (summary.claims.length === 0) {
     lines.push("  Claims: none");
   } else {
     lines.push("  Claims:");
-    for (const claim of changeSet.claims) {
+    for (const claim of summary.claims) {
       lines.push(
         `    - ${claim.path} [${claim.scope}] (claimed ${claim.claimedAt})`,
       );
     }
   }
-  if (changeSet.checkpoints.length === 0) {
+  if (summary.checkpointHistory.length === 0) {
     lines.push("  Checkpoints: none");
   } else {
     lines.push("  Checkpoints:");
     // Checkpoints are appended in capture order (see `addCheckpoint` in
     // store.ts), so this is already the chronological timeline.
-    for (const checkpoint of changeSet.checkpoints) {
+    for (const checkpoint of summary.checkpointHistory) {
       lines.push(
         `    - ${checkpoint.createdAt} [${checkpoint.id}] ${checkpoint.summary}` +
           ` (change ${checkpoint.changeId}, commit ${checkpoint.commitId})`,
       );
     }
   }
-  if (changeSet.evidence.length === 0) {
+  if (summary.evidence.length === 0) {
     lines.push("  Evidence: none");
   } else {
     lines.push("  Evidence:");
-    for (const evidence of changeSet.evidence) {
-      const freshness = classifyEvidenceFreshness(changeSet, evidence);
+    for (const evidence of summary.evidence) {
       lines.push(
-        `    - [${freshness}] ${evidence.type}/${evidence.label}: ${evidence.outcome}` +
+        `    - [${evidence.freshness}] ${evidence.type}/${evidence.label}: ${evidence.outcome}` +
           ` (checkpoint ${evidence.checkpointId}, ${evidence.createdAt})`,
+      );
+    }
+  }
+  if (summary.dependencies.length === 0) {
+    lines.push("  Dependencies: none");
+  } else {
+    lines.push("  Dependencies:");
+    for (const dependency of summary.dependencies) {
+      lines.push(`    - ${dependency}`);
+    }
+  }
+  if (summary.conflicts.length === 0) {
+    lines.push("  Conflicts: none");
+  } else {
+    lines.push("  Conflicts:");
+    for (const conflict of summary.conflicts) {
+      lines.push(
+        `    - ${conflict.changeSetAId} @ ${conflict.changeSetAPath} [${conflict.changeSetAScope}]` +
+          ` <-> ${conflict.changeSetBId} @ ${conflict.changeSetBPath} [${conflict.changeSetBScope}]` +
+          ` — overlap: ${conflict.overlapPath} [${conflict.overlapScope}]`,
       );
     }
   }
@@ -117,8 +162,8 @@ export function formatChangeState(result: InspectChangeStateResult): string {
   }
 
   const lines: string[] = [];
-  for (const changeSet of result.changeSets) {
-    lines.push(...formatChangeSet(changeSet));
+  for (const summary of result.summaries) {
+    lines.push(...formatReviewSummary(summary));
     lines.push("");
   }
 

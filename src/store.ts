@@ -64,6 +64,8 @@ export interface ChangeSetRecord {
   claims: ClaimRecord[];
   checkpoints: CheckpointRecord[];
   evidence: EvidenceRecord[];
+  /** Stable ids of change sets this change depends on. */
+  dependencies: string[];
 }
 
 function getChangesFilePath(repoPath: string): string {
@@ -75,7 +77,15 @@ export async function loadChangeSets(
 ): Promise<ChangeSetRecord[]> {
   try {
     const raw = await readFile(getChangesFilePath(repoPath), "utf8");
-    return JSON.parse(raw) as ChangeSetRecord[];
+    const records = JSON.parse(raw) as Array<
+      Omit<ChangeSetRecord, "dependencies"> & { dependencies?: string[] }
+    >;
+    // Prototype state written before US-025 has no dependency collection.
+    // Normalize it on read so old disposable stores remain inspectable.
+    return records.map((record) => ({
+      ...record,
+      dependencies: record.dependencies ?? [],
+    }));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       return [];

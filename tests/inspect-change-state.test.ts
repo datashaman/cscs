@@ -14,6 +14,7 @@ import {
   formatChangeState,
   inspectChangeState,
 } from "../src/commands/inspect-change-state.js";
+import { loadChangeSets, saveChangeSets } from "../src/store.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -47,6 +48,7 @@ describe("inspectChangeState", () => {
 
     expect(result.ok).toBe(true);
     expect(result.changeSets).toEqual([]);
+    expect(result.summaries).toEqual([]);
   });
 
   it("returns all active change sets and their claims", async () => {
@@ -147,6 +149,80 @@ describe("inspectChangeState", () => {
     expect(result.overlaps).toEqual([]);
   });
 
+  it("returns one structured reviewer summary with intent, claims, checkpoint history, evidence, dependencies, and conflicts", async () => {
+    const dependency = await beginChange({
+      repoPath,
+      actor: "agent-foundation",
+      intent: "Prepare the auth foundation",
+    });
+    const reviewed = await beginChange({
+      repoPath,
+      actor: "agent-review",
+      intent: "Ship the reviewed auth change",
+    });
+    const reviewedId = reviewed.changeSet!.id;
+
+    await claimPaths({ repoPath, id: dependency.changeSet!.id, paths: ["src/auth/"] });
+    await claimPaths({ repoPath, id: reviewedId, paths: ["src/auth/login.ts"] });
+    const checkpoint = await checkpointChange({
+      repoPath,
+      id: reviewedId,
+      summary: "Implemented the login flow",
+    });
+    await attachEvidence({
+      repoPath,
+      id: reviewedId,
+      checkpointId: checkpoint.checkpoint!.id,
+      type: "test",
+      label: "auth tests",
+      outcome: "passed",
+      method: "npm test -- auth",
+      output: "12 passed",
+    });
+
+    const stored = await loadChangeSets(repoPath);
+    stored.find((changeSet) => changeSet.id === reviewedId)!.dependencies = [
+      dependency.changeSet!.id,
+    ];
+    await saveChangeSets(repoPath, stored);
+
+    const result = await inspectChangeState({ repoPath });
+    const summary = result.summaries.find((item) => item.id === reviewedId)!;
+
+    expect(summary.intent).toBe("Ship the reviewed auth change");
+    expect(summary.claims).toEqual([
+      expect.objectContaining({ path: "src/auth/login.ts", scope: "file" }),
+    ]);
+    expect(summary.checkpointHistory).toEqual([
+      expect.objectContaining({
+        id: checkpoint.checkpoint!.id,
+        summary: "Implemented the login flow",
+      }),
+    ]);
+    expect(summary.evidence).toEqual([
+      expect.objectContaining({
+        label: "auth tests",
+        outcome: "passed",
+        freshness: "passing-current",
+      }),
+    ]);
+    expect(summary.dependencies).toEqual([dependency.changeSet!.id]);
+    expect(summary.conflicts).toEqual([
+      expect.objectContaining({
+        overlapPath: "src/auth/login.ts",
+        overlapScope: "file",
+      }),
+    ]);
+
+    const terminal = formatChangeState(result);
+    expect(terminal).toContain("Intent: Ship the reviewed auth change");
+    expect(terminal).toContain("Implemented the login flow");
+    expect(terminal).toContain("[passing-current] test/auth tests: passed");
+    expect(terminal).toContain(`Dependencies:\n    - ${dependency.changeSet!.id}`);
+    expect(terminal).toContain("Conflicts:");
+    expect(terminal).toContain("overlap: src/auth/login.ts [file]");
+  });
+
   it("fails with a clear error when the path does not exist", async () => {
     const result = await inspectChangeState({
       repoPath: join(workDir, "does-not-exist"),
@@ -209,6 +285,7 @@ describe("formatChangeState", () => {
       repoPath: "/nonexistent",
       changeSets: [],
       overlaps: [],
+      summaries: [],
       errors: ["Path does not exist: /nonexistent"],
     });
     expect(text).toBe("Error: Path does not exist: /nonexistent");
@@ -256,6 +333,8 @@ describe("formatChangeState", () => {
     const result = await inspectChangeState({ repoPath });
     const text = formatChangeState(result);
     expect(text).toContain("Overlaps: none");
+    expect(text).toContain("Dependencies: none");
+    expect(text).toContain("Conflicts: none");
   });
 
   it("renders 'Checkpoints: none' for a change set with no checkpoints", async () => {

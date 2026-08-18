@@ -8,6 +8,11 @@ import {
   loadChangeSets,
   type ChangeSetRecord,
 } from "../store.js";
+import {
+  buildReviewSummary,
+  type ChangeSetReviewSummary,
+} from "../review-summary.js";
+import { formatReviewSummary } from "./inspect-change-state.js";
 
 export interface SubmitChangeOptions {
   repoPath: string;
@@ -35,6 +40,7 @@ export interface SubmitChangeResult {
   changeSet?: ChangeSetRecord;
   overlaps: OverlapRecord[];
   conditions: SubmissionCondition[];
+  summary?: ChangeSetReviewSummary;
   errors: string[];
 }
 
@@ -84,6 +90,7 @@ export async function submitChange(
   const overlaps = findAllClaimOverlaps(changeSets).filter(
     (o) => o.changeSetAId === id || o.changeSetBId === id,
   );
+  const summary = buildReviewSummary(changeSet, overlaps);
   for (const overlap of overlaps) {
     const otherId =
       overlap.changeSetAId === id ? overlap.changeSetBId : overlap.changeSetAId;
@@ -110,7 +117,16 @@ export async function submitChange(
       code: "no-checkpoints",
       message,
     });
-    return { ok: false, repoPath, id, changeSet, overlaps, conditions, errors };
+    return {
+      ok: false,
+      repoPath,
+      id,
+      changeSet,
+      overlaps,
+      conditions,
+      summary,
+      errors,
+    };
   }
 
   // Reject when no current, passing evidence backs the latest checkpoint:
@@ -141,10 +157,28 @@ export async function submitChange(
       code: "no-passing-evidence",
       message,
     });
-    return { ok: false, repoPath, id, changeSet, overlaps, conditions, errors };
+    return {
+      ok: false,
+      repoPath,
+      id,
+      changeSet,
+      overlaps,
+      conditions,
+      summary,
+      errors,
+    };
   }
 
-  return { ok: true, repoPath, id, changeSet, overlaps, conditions, errors };
+  return {
+    ok: true,
+    repoPath,
+    id,
+    changeSet,
+    overlaps,
+    conditions,
+    summary,
+    errors,
+  };
 }
 
 /**
@@ -176,6 +210,11 @@ export function formatSubmitChange(result: SubmitChangeResult): string {
       const label = condition.severity === "blocking" ? "BLOCKING" : "ADVISORY";
       lines.push(`  [${label}] ${condition.message}`);
     }
+  }
+
+  if (result.summary) {
+    lines.push("Review summary:");
+    lines.push(...formatReviewSummary(result.summary).map((line) => `  ${line}`));
   }
 
   return lines.join("\n");

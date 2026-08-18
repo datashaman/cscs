@@ -101,6 +101,7 @@ describe("showChange / stable change-set ids", () => {
         claims: [],
         checkpoints: [],
         evidence: [],
+        dependencies: [],
       }),
     ).rejects.toThrow(/already exists/);
   });

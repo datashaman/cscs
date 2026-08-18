@@ -48,6 +48,7 @@ function makeChangeSet(
     claims: [],
     checkpoints,
     evidence,
+    dependencies: [],
   };
 }
 

@@ -124,6 +124,7 @@ export async function beginChange(
     claims: [],
     checkpoints: [],
     evidence: [],
+    dependencies: [],
   };
 
   await addChangeSet(repoPath, changeSet);

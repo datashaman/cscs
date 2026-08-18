@@ -60,7 +60,11 @@ Early-stage POC. Implemented so far:
   `overlaps` list of every claim collision across all active change sets —
   each record names both change-set ids/actors and the exact overlapping
   path and scope, and is queryable independent of which change set (if any)
-  is currently selected.
+  is currently selected. Its structured `summaries` collection provides one
+  reviewer-oriented record per change set containing intent, claims, ordered
+  `checkpointHistory`, evidence with derived freshness, dependency change-set
+  ids, and the conflicts involving that change. The human-readable view
+  renders those same sections together for each change set.
 - `cscs checkpoint <path> <id> --summary <summary>` — captures the change
   set's current workspace state as a checkpoint. Jujutsu has no staging area,
   so this requires no manual `git add`/`jj commit` step: querying the
@@ -113,6 +117,12 @@ Early-stage POC. Implemented so far:
   `severity: "advisory"` (see "Submission policy" below); the default
   human-readable terminal output labels each one `[BLOCKING]`/`[ADVISORY]`
   accordingly, and `--json` returns the same data as structured JSON.
+  Every response for a known change set also includes the same rich
+  reviewer-oriented `summary` used by `inspect` (intent, claims, checkpoint
+  history, evidence freshness, dependencies, and conflicts); terminal output
+  renders it under `Review summary:`. New changes currently start with an
+  empty dependency list because dependency mutation is not yet a lifecycle
+  action in this POC.
 
 ### Submission policy
 
