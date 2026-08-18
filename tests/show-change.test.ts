@@ -97,6 +97,7 @@ describe("showChange / stable change-set ids", () => {
         intent: "Duplicate id change",
         createdAt: new Date().toISOString(),
         workspace: { name: "duplicate", path: "/tmp/duplicate" },
+        claims: [],
       }),
     ).rejects.toThrow(/already exists/);
   });

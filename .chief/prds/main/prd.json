@@ -102,7 +102,8 @@
         "Claims are repository-relative and rejected if they escape the repository root (via `..`, symlinks, or absolute paths)"
       ],
       "priority": 8,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-009",

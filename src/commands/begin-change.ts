@@ -121,6 +121,7 @@ export async function beginChange(
       path: workspace.path,
       baseRevision,
     },
+    claims: [],
   };
 
   await addChangeSet(repoPath, changeSet);

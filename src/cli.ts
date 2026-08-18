@@ -6,6 +6,7 @@ import { resetRepo } from "./commands/reset.js";
 import { beginChange } from "./commands/begin-change.js";
 import { showChange } from "./commands/show-change.js";
 import { getWorkspaceDetails } from "./commands/workspace-details.js";
+import { claimPaths } from "./commands/claim-paths.js";
 
 const program = new Command();
 
@@ -106,6 +107,29 @@ program
   .argument("<id>", "the change-set id whose workspace to inspect")
   .action(async (path: string, id: string) => {
     const result = await getWorkspaceDetails({ repoPath: path, id });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
+
+program
+  .command("claim-paths")
+  .description(
+    "Claim one or more repository-relative paths for a change set",
+  )
+  .argument(
+    "<path>",
+    "path to the local Git repository the POC was initialized against",
+  )
+  .argument("<id>", "the change-set id claiming the paths")
+  .argument("<claimPaths...>", "repository-relative paths to claim")
+  .action(async (path: string, id: string, claimPaths_: string[]) => {
+    const result = await claimPaths({
+      repoPath: path,
+      id,
+      paths: claimPaths_,
+    });
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) {
       process.exitCode = 1;

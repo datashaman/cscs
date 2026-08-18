@@ -35,6 +35,12 @@ Early-stage POC. Implemented so far:
   recorded at creation). All workspace information is available this way
   as structured data — none of it is only available via free-text terminal
   output.
+- `cscs claim-paths <path> <id> <claimPaths...>` — claims one or more
+  repository-relative paths for a change set, so other participants can see
+  its intended editing scope. Claimed paths are persisted and visible in
+  the change set's state. Rejects any path that would escape the
+  repository root — via `..` traversal, an absolute path, or a symlink
+  that resolves outside the repository.
 
 ## Usage
 

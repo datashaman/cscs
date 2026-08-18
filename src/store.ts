@@ -9,9 +9,14 @@ export interface ChangeSetWorkspace {
   baseRevision?: string;
 }
 
+export interface ClaimRecord {
+  path: string;
+  claimedAt: string;
+}
+
 /**
  * Persisted record for a change set. Fields are intentionally minimal for
- * now (US-004/US-006); later stories (claims, checkpoints, evidence) will
+ * now (US-004/US-006/US-008); later stories (checkpoints, evidence) will
  * extend this shape rather than introduce a parallel store.
  */
 export interface ChangeSetRecord {
@@ -20,6 +25,7 @@ export interface ChangeSetRecord {
   intent: string;
   createdAt: string;
   workspace: ChangeSetWorkspace;
+  claims: ClaimRecord[];
 }
 
 function getChangesFilePath(repoPath: string): string {
@@ -70,4 +76,19 @@ export async function getChangeSetById(
 ): Promise<ChangeSetRecord | undefined> {
   const changeSets = await loadChangeSets(repoPath);
   return changeSets.find((c) => c.id === id);
+}
+
+export async function addClaims(
+  repoPath: string,
+  id: string,
+  claims: ClaimRecord[],
+): Promise<ChangeSetRecord> {
+  const changeSets = await loadChangeSets(repoPath);
+  const changeSet = changeSets.find((c) => c.id === id);
+  if (!changeSet) {
+    throw new Error(`No change set found with id ${id}.`);
+  }
+  changeSet.claims = [...changeSet.claims, ...claims];
+  await saveChangeSets(repoPath, changeSets);
+  return changeSet;
 }
