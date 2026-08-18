@@ -10,7 +10,10 @@ import { claimPaths } from "./commands/claim-paths.js";
 import { checkpointChange } from "./commands/checkpoint-change.js";
 import { locateCheckpoint } from "./commands/locate-checkpoint.js";
 import { attachEvidence } from "./commands/attach-evidence.js";
-import { submitChange } from "./commands/submit-change.js";
+import {
+  formatSubmitChange,
+  submitChange,
+} from "./commands/submit-change.js";
 import { EVIDENCE_TYPES } from "./store.js";
 import {
   formatChangeState,
@@ -284,9 +287,14 @@ program
     "path to the local Git repository the POC was initialized against",
   )
   .argument("<id>", "the change-set id to submit")
-  .action(async (path: string, id: string) => {
+  .option("--json", "print structured JSON instead of human-readable output")
+  .action(async (path: string, id: string, opts: { json?: boolean }) => {
     const result = await submitChange({ repoPath: path, id });
-    console.log(JSON.stringify(result, null, 2));
+    console.log(
+      opts.json
+        ? JSON.stringify(result, null, 2)
+        : formatSubmitChange(result),
+    );
     if (!result.ok) {
       process.exitCode = 1;
     }

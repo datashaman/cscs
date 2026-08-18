@@ -10,7 +10,10 @@ import { attachEvidence } from "../src/commands/attach-evidence.js";
 import { beginChange } from "../src/commands/begin-change.js";
 import { checkpointChange } from "../src/commands/checkpoint-change.js";
 import { claimPaths } from "../src/commands/claim-paths.js";
-import { submitChange } from "../src/commands/submit-change.js";
+import {
+  formatSubmitChange,
+  submitChange,
+} from "../src/commands/submit-change.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -54,6 +57,13 @@ describe("submitChange", () => {
 
     expect(result.ok).toBe(false);
     expect(result.errors.join(" ")).toMatch(/no checkpoints/i);
+    expect(result.conditions).toEqual([
+      expect.objectContaining({
+        severity: "blocking",
+        code: "no-checkpoints",
+      }),
+    ]);
+    expect(formatSubmitChange(result)).toMatch(/\[BLOCKING\]/);
 
     // No Git-compatible export occurred: HEAD is unchanged.
     const afterHead = await git(repoPath, ["rev-parse", "HEAD"]);
@@ -148,6 +158,8 @@ describe("submitChange", () => {
     expect(result.ok).toBe(true);
     expect(result.errors).toEqual([]);
     expect(result.overlaps).toEqual([]);
+    expect(result.conditions).toEqual([]);
+    expect(formatSubmitChange(result)).toMatch(/APPROVED/);
     expect(result.changeSet?.id).toBe(changeId);
   });
 
@@ -187,6 +199,13 @@ describe("submitChange", () => {
       [result.overlaps[0].changeSetAId, result.overlaps[0].changeSetBId],
     ).toContain(other.changeSet!.id);
     expect(result.overlaps[0].overlapPath).toBe("src/auth.ts");
+    expect(result.conditions).toEqual([
+      expect.objectContaining({
+        severity: "advisory",
+        code: "unresolved-overlap",
+      }),
+    ]);
+    expect(formatSubmitChange(result)).toMatch(/\[ADVISORY\]/);
   });
 
   it("reports an overlap even when submission is rejected by an earlier gate", async () => {
@@ -204,6 +223,13 @@ describe("submitChange", () => {
     expect(result.ok).toBe(false);
     expect(result.errors.join(" ")).toMatch(/no checkpoints/i);
     expect(result.overlaps).toHaveLength(1);
+    expect(result.conditions).toEqual([
+      expect.objectContaining({ severity: "blocking", code: "no-checkpoints" }),
+      expect.objectContaining({
+        severity: "advisory",
+        code: "unresolved-overlap",
+      }),
+    ]);
   });
 
   it("fails with a clear, recoverable error for an unknown change-set id", async () => {

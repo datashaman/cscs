@@ -14,12 +14,27 @@ export interface SubmitChangeOptions {
   id: string;
 }
 
+/**
+ * `blocking` conditions cause submission to be rejected (`ok: false`);
+ * `advisory` conditions are reported for awareness only and never affect
+ * `ok`. This blocking/advisory split is a deliberate, revisitable POC
+ * policy choice — see the README's "Submission policy" section.
+ */
+export type ConditionSeverity = "blocking" | "advisory";
+
+export interface SubmissionCondition {
+  severity: ConditionSeverity;
+  code: string;
+  message: string;
+}
+
 export interface SubmitChangeResult {
   ok: boolean;
   repoPath: string;
   id: string;
   changeSet?: ChangeSetRecord;
   overlaps: OverlapRecord[];
+  conditions: SubmissionCondition[];
   errors: string[];
 }
 
@@ -34,16 +49,16 @@ export async function submitChange(
     const pathStat = await stat(repoPath);
     if (!pathStat.isDirectory()) {
       errors.push(`Path is not a directory: ${repoPath}`);
-      return { ok: false, repoPath, id, overlaps: [], errors };
+      return { ok: false, repoPath, id, overlaps: [], conditions: [], errors };
     }
   } catch {
     errors.push(`Path does not exist: ${repoPath}`);
-    return { ok: false, repoPath, id, overlaps: [], errors };
+    return { ok: false, repoPath, id, overlaps: [], conditions: [], errors };
   }
 
   if (!id) {
     errors.push("A change-set id is required.");
-    return { ok: false, repoPath, id, overlaps: [], errors };
+    return { ok: false, repoPath, id, overlaps: [], conditions: [], errors };
   }
 
   const changeSets = await loadChangeSets(repoPath);
@@ -56,32 +71,54 @@ export async function submitChange(
           ? ` Known change-set ids: ${known.join(", ")}`
           : " No change sets exist yet."),
     );
-    return { ok: false, repoPath, id, overlaps: [], errors };
+    return { ok: false, repoPath, id, overlaps: [], conditions: [], errors };
   }
+
+  const conditions: SubmissionCondition[] = [];
 
   // Active overlaps involving this change set are surfaced on every
   // submission response (including gate rejections below), since they are
   // coordination debt independent of whether submission itself succeeds.
+  // They are always advisory: overlapping claims never block submission on
+  // their own, per this POC's deliberate, revisitable policy (see README).
   const overlaps = findAllClaimOverlaps(changeSets).filter(
     (o) => o.changeSetAId === id || o.changeSetBId === id,
   );
+  for (const overlap of overlaps) {
+    const otherId =
+      overlap.changeSetAId === id ? overlap.changeSetBId : overlap.changeSetAId;
+    const otherActor =
+      overlap.changeSetAId === id
+        ? overlap.changeSetBActor
+        : overlap.changeSetAActor;
+    conditions.push({
+      severity: "advisory",
+      code: "unresolved-overlap",
+      message: `Claim on ${overlap.overlapPath} overlaps change set ${otherId} (${otherActor}).`,
+    });
+  }
 
   // Reject before any Git-compatible export is attempted: submitting with
-  // zero checkpoints means there is nothing recoverable to review.
+  // zero checkpoints means there is nothing recoverable to review. Missing
+  // checkpoints and missing/failed/stale evidence are both blocking, per
+  // this POC's deliberate, revisitable policy (see README).
   if (changeSet.checkpoints.length === 0) {
-    errors.push(
-      `Change set ${id} has no checkpoints. Capture a checkpoint with checkpoint_change before submitting.`,
-    );
-    return { ok: false, repoPath, id, changeSet, overlaps, errors };
+    const message = `Change set ${id} has no checkpoints. Capture a checkpoint with checkpoint_change before submitting.`;
+    errors.push(message);
+    conditions.unshift({
+      severity: "blocking",
+      code: "no-checkpoints",
+      message,
+    });
+    return { ok: false, repoPath, id, changeSet, overlaps, conditions, errors };
   }
 
   // Reject when no current, passing evidence backs the latest checkpoint:
   // stale or failed evidence must not silently approve newer/unvalidated code.
   if (getPassingCurrentEvidence(changeSet).length === 0) {
+    let message: string;
     if (changeSet.evidence.length === 0) {
-      errors.push(
-        `Change set ${id} has no evidence attached. Attach passing evidence with attach_evidence before submitting.`,
-      );
+      message = `Change set ${id} has no evidence attached. Attach passing evidence with attach_evidence before submitting.`;
     } else {
       const staleCount = changeSet.evidence.filter(
         (e) => classifyEvidenceFreshness(changeSet, e) === "stale",
@@ -96,12 +133,50 @@ export async function submitChange(
       if (staleCount > 0) {
         parts.push(`${staleCount} stale`);
       }
-      errors.push(
-        `Change set ${id} has no passing evidence attached to the latest checkpoint (${parts.join(", ")}). Attach fresh passing evidence with attach_evidence before submitting.`,
-      );
+      message = `Change set ${id} has no passing evidence attached to the latest checkpoint (${parts.join(", ")}). Attach fresh passing evidence with attach_evidence before submitting.`;
     }
-    return { ok: false, repoPath, id, changeSet, overlaps, errors };
+    errors.push(message);
+    conditions.unshift({
+      severity: "blocking",
+      code: "no-passing-evidence",
+      message,
+    });
+    return { ok: false, repoPath, id, changeSet, overlaps, conditions, errors };
   }
 
-  return { ok: true, repoPath, id, changeSet, overlaps, errors };
+  return { ok: true, repoPath, id, changeSet, overlaps, conditions, errors };
+}
+
+/**
+ * Renders a submit-change result as human-readable terminal output, with
+ * every condition explicitly labeled `[BLOCKING]` or `[ADVISORY]` — a
+ * blocking condition rejects submission on its own; an advisory condition
+ * is reported for awareness only and never affects the outcome.
+ */
+export function formatSubmitChange(result: SubmitChangeResult): string {
+  const lines: string[] = [];
+  if (!result.changeSet) {
+    lines.push(`Submission: REJECTED`);
+    for (const error of result.errors) {
+      lines.push(`  ${error}`);
+    }
+    return lines.join("\n");
+  }
+
+  lines.push(
+    `Change set ${result.id} (${result.changeSet.actor}): ${result.changeSet.intent}`,
+  );
+  lines.push(`Submission: ${result.ok ? "APPROVED" : "REJECTED"}`);
+
+  if (result.conditions.length === 0) {
+    lines.push("Conditions: none");
+  } else {
+    lines.push("Conditions:");
+    for (const condition of result.conditions) {
+      const label = condition.severity === "blocking" ? "BLOCKING" : "ADVISORY";
+      lines.push(`  [${label}] ${condition.message}`);
+    }
+  }
+
+  return lines.join("\n");
 }

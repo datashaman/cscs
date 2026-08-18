@@ -97,19 +97,45 @@ Early-stage POC. Implemented so far:
   its freshness label in an `Evidence:` section. `getPassingCurrentEvidence`
   returns only the evidence a submission gate should count: passing and
   attached to the latest checkpoint.
-- `cscs submit-change <path> <id>` — submits a change set for review. Two
-  gates run in order, both performing no Git-compatible export on rejection:
-  it rejects when the change set has zero checkpoints (nothing recoverable to
-  review yet), then rejects when no passing evidence is attached to the
-  latest checkpoint (via `getPassingCurrentEvidence` in `src/store.ts`) —
-  the error names how many attached records are failed vs. stale so the
-  agent knows what to fix. The result also includes an `overlaps` list (via
-  `findAllClaimOverlaps` in `src/claims.ts`) of every active claim collision
-  involving this change set — reported on every submission response,
-  including gate rejections, since it is advisory-only coordination debt
-  that never blocks submission on its own. Distinguishing warnings from
-  blocking conditions structurally lands in a later story and extends this
-  same command.
+- `cscs submit-change <path> <id> [--json]` — submits a change set for
+  review. Two gates run in order, both performing no Git-compatible export on
+  rejection: it rejects when the change set has zero checkpoints (nothing
+  recoverable to review yet), then rejects when no passing evidence is
+  attached to the latest checkpoint (via `getPassingCurrentEvidence` in
+  `src/store.ts`) — the error names how many attached records are failed vs.
+  stale so the agent knows what to fix. The result also includes an
+  `overlaps` list (via `findAllClaimOverlaps` in `src/claims.ts`) of every
+  active claim collision involving this change set — reported on every
+  submission response, including gate rejections, since it is advisory-only
+  coordination debt that never blocks submission on its own. Every gate
+  failure and every overlap is also represented in a structured `conditions`
+  list, each entry explicitly tagged `severity: "blocking"` or
+  `severity: "advisory"` (see "Submission policy" below); the default
+  human-readable terminal output labels each one `[BLOCKING]`/`[ADVISORY]`
+  accordingly, and `--json` returns the same data as structured JSON.
+
+### Submission policy
+
+Submission conditions are split into two severities, and this split is a
+deliberate, revisitable POC policy choice rather than an inherent property
+of the conditions themselves:
+
+- **Blocking** (`ok: false`, submission rejected): zero checkpoints
+  (`no-checkpoints`), and no current, passing evidence attached to the
+  latest checkpoint (`no-passing-evidence`). Both represent "nothing
+  reviewable/validated yet" and were chosen as hard gates so a change set
+  can't reach review without at least one recoverable snapshot and at least
+  one fresh passing evidence record backing it.
+- **Advisory** (never affects `ok`): unresolved claim overlaps with another
+  active change set (`unresolved-overlap`). Overlaps are reported for
+  awareness — coordinating agents may legitimately touch the same files
+  (e.g. a shared refactor) — rather than blocked outright, since blocking on
+  overlap would make the POC too rigid to evaluate real concurrent workflows.
+
+Revisit this split (e.g. promoting overlaps to blocking, or adding new gates)
+by adding a `SubmissionCondition` in `src/commands/submit-change.ts` with the
+desired `severity` — the terminal/JSON rendering already handles any
+condition generically.
 
 ## Usage
 
