@@ -137,3 +137,46 @@ export function claimsOverlap(a: ClaimScopeInput, b: ClaimScopeInput): boolean {
   }
   return false;
 }
+
+export interface ClaimOverlap {
+  claimedPath: string;
+  claimedScope: ClaimScope;
+  otherChangeSetId: string;
+  otherActor: string;
+  otherPath: string;
+  otherScope: ClaimScope;
+}
+
+export interface OtherChangeSetClaims {
+  id: string;
+  actor: string;
+  claims: ClaimScopeInput[];
+}
+
+/**
+ * Finds every existing claim, across the given other change sets, that
+ * intersects `claim`. Callers are expected to have already excluded the
+ * change set being claimed for (self-overlaps are not meaningful) and any
+ * closed change sets (submitted/abandoned) they want ignored.
+ */
+export function findClaimOverlaps(
+  claim: ClaimScopeInput,
+  otherChangeSets: OtherChangeSetClaims[],
+): ClaimOverlap[] {
+  const overlaps: ClaimOverlap[] = [];
+  for (const other of otherChangeSets) {
+    for (const otherClaim of other.claims) {
+      if (claimsOverlap(claim, otherClaim)) {
+        overlaps.push({
+          claimedPath: claim.path,
+          claimedScope: claim.scope,
+          otherChangeSetId: other.id,
+          otherActor: other.actor,
+          otherPath: otherClaim.path,
+          otherScope: otherClaim.scope,
+        });
+      }
+    }
+  }
+  return overlaps;
+}

@@ -130,7 +130,8 @@
         "Overlap detection covers exact, ancestor, and descendant overlap, and ignores closed (submitted/accepted/abandoned) changes by default"
       ],
       "priority": 10,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-011",

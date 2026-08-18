@@ -214,4 +214,122 @@ describe("claimPaths", () => {
     expect(result.ok).toBe(false);
     expect(result.errors[0]).toMatch(/At least one path/);
   });
+
+  it("succeeds with no overlaps when no other change set claims an intersecting path", async () => {
+    const result = await claimPaths({
+      repoPath,
+      id: changeSetId,
+      paths: ["src/index.ts"],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.overlaps).toEqual([]);
+  });
+
+  it("warns synchronously on an exact-path overlap with another active change set, without blocking the claim", async () => {
+    const other = await beginChange({
+      repoPath,
+      actor: "agent-b",
+      intent: "Fix a bug in auth",
+    });
+    await claimPaths({
+      repoPath,
+      id: other.changeSet!.id,
+      paths: ["src/auth.ts"],
+    });
+
+    const result = await claimPaths({
+      repoPath,
+      id: changeSetId,
+      paths: ["src/auth.ts"],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(result.overlaps).toEqual([
+      {
+        claimedPath: "src/auth.ts",
+        claimedScope: "file",
+        otherChangeSetId: other.changeSet!.id,
+        otherActor: "agent-b",
+        otherPath: "src/auth.ts",
+        otherScope: "file",
+      },
+    ]);
+    // Advisory: the claim itself still succeeds and is persisted.
+    const changeSets = await loadChangeSets(repoPath);
+    const mine = changeSets.find((c) => c.id === changeSetId)!;
+    expect(mine.claims.map((c) => c.path)).toEqual(["src/auth.ts"]);
+  });
+
+  it("warns on a descendant overlap when the other change set holds an ancestor directory claim", async () => {
+    const other = await beginChange({
+      repoPath,
+      actor: "agent-b",
+      intent: "Refactor src/utils",
+    });
+    await claimPaths({
+      repoPath,
+      id: other.changeSet!.id,
+      paths: ["src/utils/"],
+    });
+
+    const result = await claimPaths({
+      repoPath,
+      id: changeSetId,
+      paths: ["src/utils/helpers.ts"],
+    });
+
+    expect(result.overlaps).toEqual([
+      {
+        claimedPath: "src/utils/helpers.ts",
+        claimedScope: "file",
+        otherChangeSetId: other.changeSet!.id,
+        otherActor: "agent-b",
+        otherPath: "src/utils",
+        otherScope: "directory",
+      },
+    ]);
+  });
+
+  it("warns on an ancestor overlap when claiming a directory that covers another change set's file claim", async () => {
+    const other = await beginChange({
+      repoPath,
+      actor: "agent-b",
+      intent: "Tweak a util file",
+    });
+    await claimPaths({
+      repoPath,
+      id: other.changeSet!.id,
+      paths: ["src/utils/helpers.ts"],
+    });
+
+    const result = await claimPaths({
+      repoPath,
+      id: changeSetId,
+      paths: ["src/utils/"],
+    });
+
+    expect(result.overlaps).toEqual([
+      {
+        claimedPath: "src/utils",
+        claimedScope: "directory",
+        otherChangeSetId: other.changeSet!.id,
+        otherActor: "agent-b",
+        otherPath: "src/utils/helpers.ts",
+        otherScope: "file",
+      },
+    ]);
+  });
+
+  it("does not report an overlap against its own prior claims", async () => {
+    await claimPaths({ repoPath, id: changeSetId, paths: ["a.ts"] });
+    const result = await claimPaths({
+      repoPath,
+      id: changeSetId,
+      paths: ["a.ts"],
+    });
+
+    expect(result.overlaps).toEqual([]);
+  });
 });

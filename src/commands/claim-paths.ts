@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { resolveClaimPath } from "../claims.js";
+import { findClaimOverlaps, resolveClaimPath, type ClaimOverlap } from "../claims.js";
 import {
   addClaims,
   getChangeSetById,
@@ -22,6 +22,12 @@ export interface ClaimPathsResult {
   id: string;
   claimed?: ClaimRecord[];
   changeSet?: ChangeSetRecord;
+  /**
+   * Advisory (non-blocking) overlaps between the paths just claimed and
+   * another active change set's claims. Presence of overlaps never fails
+   * the claim — see US-010/US-011.
+   */
+  overlaps?: ClaimOverlap[];
   errors: string[];
 }
 
@@ -81,7 +87,25 @@ export async function claimPaths(
     return { ok: false, repoPath, id, errors };
   }
 
+  // No change set can be closed (submitted/abandoned) yet — that lifecycle
+  // doesn't exist in this codebase yet (see US-021+) — so every other
+  // change set is currently active and considered for overlaps.
+  const otherChangeSets = (await loadChangeSets(repoPath))
+    .filter((c) => c.id !== id)
+    .map((c) => ({ id: c.id, actor: c.actor, claims: c.claims }));
+  const overlaps = claims.flatMap((claim) =>
+    findClaimOverlaps(claim, otherChangeSets),
+  );
+
   const updated = await addClaims(repoPath, id, claims);
 
-  return { ok: true, repoPath, id, claimed: claims, changeSet: updated, errors };
+  return {
+    ok: true,
+    repoPath,
+    id,
+    claimed: claims,
+    changeSet: updated,
+    overlaps,
+    errors,
+  };
 }

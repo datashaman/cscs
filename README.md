@@ -45,7 +45,10 @@ Early-stage POC. Implemented so far:
   is scoped as a directory if it's written with a trailing slash or already
   exists as a directory on disk, and as a file otherwise. Paths are
   normalized (separators, redundant/leading/trailing slashes) before being
-  stored or compared.
+  stored or compared. If a claimed path intersects a claim already held by
+  another active change set (exact match, ancestor, or descendant), the
+  result includes an `overlaps` list naming the other change set and the
+  intersecting paths — this is advisory only: the claim still succeeds.
 
 ## Usage
 
