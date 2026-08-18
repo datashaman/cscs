@@ -118,3 +118,12 @@
   - US-012 (`inspect_change_state`, repository-level) and US-013 (overlap records queryable independent of the selected change set) can likely reuse `findClaimOverlaps` computed on-demand, pairwise across all active change sets, rather than requiring a new persisted "overlaps" table — overlaps are cheap to recompute from `claims.json` and there's no stale-overlap concern since nothing currently mutates claims after the fact.
   - When US-021+ introduces a `status` field on `ChangeSetRecord`, update the `otherChangeSets` filter in `claimPaths` (`src/commands/claim-paths.ts`) to exclude non-active statuses — that's the only place this story's "ignores closed changes by default" behavior will need to change.
 ---
+
+## 2026-08-18 06:10 - US-011
+- No code changes were needed: US-010's implementation of `claimPaths` (`src/commands/claim-paths.ts`) already satisfies both acceptance criteria as written — when `findClaimOverlaps` finds no intersection, the result is `{ ok: true, overlaps: [], errors: [] }` with no warning, no extra confirmation step, and no synchronous or asynchronous penalty beyond the (cheap) overlap computation that already runs for every claim regardless of outcome. This is directly exercised by the existing `"succeeds with no overlaps when no other change set claims an intersecting path"` test in `tests/claim-paths.test.ts` (added under US-010).
+- Verified via `npm run typecheck`, `npm run lint`, and `npm test` (8 files / 59 tests, all passing) — no regressions, no new files.
+- Files changed: none (verification-only story).
+- **Learnings for future iterations:**
+  - Not every user story requires new code — when a prior story's implementation already covers a later story's acceptance criteria (as flagged in that story's own "Learnings" note), the correct action is to verify against the actual acceptance criteria/tests and mark it done rather than adding redundant code or tests. This was explicitly anticipated in the US-010 progress entry: "US-011 (inexpensive non-overlapping claims) is already satisfied by this implementation as written."
+  - US-012 (`inspect_change_state`, repository-level) is next and, per the US-010 learning, can likely reuse `findClaimOverlaps` computed on-demand across all active change sets rather than persisting a separate overlaps table.
+---
