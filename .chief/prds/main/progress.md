@@ -1,0 +1,17 @@
+## Codebase Patterns
+- Project is a TypeScript/Node ESM package (`"type": "module"`, `NodeNext` module resolution). Use `.js` extensions in relative imports even though source files are `.ts`.
+- CLI entry point is `src/cli.ts` using `commander`; run ad hoc via `npx tsx src/cli.ts <args>` or `npm run cli -- <args>`.
+- Quality gates: `npm run typecheck` (tsc --noEmit), `npm run lint` (eslint flat config in `eslint.config.js`), `npm test` (vitest).
+- Shell out to external tools (`git`, `jj`) via `node:child_process` `execFile`, promisified. Prefer dependency-injected runner functions (see `CommandRunner` in `src/preflight.ts`) so tests can simulate missing tools without touching PATH.
+- Command logic lives in `src/commands/<name>.ts` and returns a structured result object (`{ ok, ...fields, errors }`) rather than throwing/printing directly — `src/cli.ts` is the only place that does `console.log`/`process.exitCode`. Keep this separation for future MCP tool wrappers (US-028) which will need the same structured results.
+- Tests that need a real Git repo create one in a temp dir (`mkdtemp` under `os.tmpdir()`) and clean up in `afterEach`; this environment has real `git` and `jj` binaries installed, so preflight checks pass for real in integration-style tests — no need to mock those out.
+
+## [2026-08-18] - US-001
+- Implemented `cscs init <path>`: preflight checks for Node.js (>=18), Git, and Jujutsu with direct setup guidance when a tool is missing (`src/preflight.ts`); init validates the target path exists, is a directory, and is an existing Git repository, and never writes into it (`src/commands/init.ts`); CLI wiring in `src/cli.ts` prints a structured JSON result and sets a non-zero exit code on failure.
+- Scaffolded the project from scratch: `package.json`, `tsconfig.json` (NodeNext), `eslint.config.js` (flat config, typescript-eslint), vitest for tests, `.gitignore`, `README.md`.
+- Files changed: `package.json`, `tsconfig.json`, `eslint.config.js`, `.gitignore`, `README.md`, `src/preflight.ts`, `src/commands/init.ts`, `src/cli.ts`, `tests/preflight.test.ts`, `tests/init.test.ts`.
+- **Learnings for future iterations:**
+  - This machine has real `git` (2.55) and `jj` (0.44) installed, so preflight checks succeed in this environment by default — don't assume a CI environment will have `jj`; the guidance strings in `src/preflight.ts` are the fallback UX for that case.
+  - US-002 (colocated Jujutsu repo) and US-003 (disposable prototype-owned directory) will both extend `initRepo` in `src/commands/init.ts` — no state directory or `.jj` colocation exists yet, this story deliberately only validates and reports.
+  - No MCP server or terminal UI exists yet (US-027/US-028 territory) — only the `cscs` CLI with a single `init` subcommand exists so far.
+---

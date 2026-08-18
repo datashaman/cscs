@@ -1,0 +1,404 @@
+{
+  "project": "Agent-Native Change-Set Source Control POC",
+  "description": "Git and Git-hosting platforms record file states and commit history effectively, but they do not directly represent the information parallel coding agents need to coordinate: intent, active ownership, overlapping work, automatic checkpoints, dependencies, validation evidence, and readiness for review. Agents currently interact with source control through human-oriented command-line workflows — branches, staging areas, terminal output — and conflicts are discovered late.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Initialize against a local Git repository",
+      "description": "As a developer, I want to initialize the POC against a local Git repository, so that I can evaluate it on familiar source code.",
+      "acceptanceCriteria": [
+        "Init command accepts a path to an existing local Git repository",
+        "A preflight check verifies Node.js, Git, and Jujutsu are installed, with direct setup guidance when any dependency is missing",
+        "Init succeeds without modifying the target repository's tracked history"
+      ],
+      "priority": 1,
+      "passes": true,
+      "inProgress": false
+    },
+    {
+      "id": "US-002",
+      "title": "Colocated Jujutsu repository on init",
+      "description": "As a developer, I want initialization to create or recognize a colocated Jujutsu repository, so that Git interoperability is preserved.",
+      "acceptanceCriteria": [
+        "If no `.jj` directory exists, init creates a colocated Jujutsu repo backed by the existing Git repo",
+        "If a `.jj` directory already exists, init recognizes and reuses it without error",
+        "Git-compatible references remain readable by plain Git tooling after init"
+      ],
+      "priority": 2,
+      "passes": false
+    },
+    {
+      "id": "US-003",
+      "title": "Clearly disposable prototype data",
+      "description": "As a developer, I want all prototype data clearly identified as disposable, so that I can remove it safely after evaluation.",
+      "acceptanceCriteria": [
+        "All POC-owned metadata (SQLite DB, workspaces, state) lives under one clearly named prototype-owned directory",
+        "README documents the disposable nature and location of this directory",
+        "A reset command removes only prototype-owned paths, never source repository content"
+      ],
+      "priority": 3,
+      "passes": false
+    },
+    {
+      "id": "US-004",
+      "title": "Begin a change set with intent",
+      "description": "As a coding agent, I want to begin a change set with a concise intent, so that other participants understand what I am trying to accomplish.",
+      "acceptanceCriteria": [
+        "`begin_change` (MCP) and the equivalent terminal action accept an actor and an intent string",
+        "Intent is stored and displayed alongside the change set in all views",
+        "Empty or missing intent is rejected with a clear error"
+      ],
+      "priority": 4,
+      "passes": false
+    },
+    {
+      "id": "US-005",
+      "title": "Stable change-set ID",
+      "description": "As a coding agent, I want the system to assign a stable change-set ID, so that later operations can reference my work unambiguously.",
+      "acceptanceCriteria": [
+        "Every new change set receives a unique, stable ID at creation",
+        "The ID is returned in the creation response and usable in all subsequent operations",
+        "IDs are never reused after a change set is abandoned or submitted"
+      ],
+      "priority": 5,
+      "passes": false
+    },
+    {
+      "id": "US-006",
+      "title": "Isolated workspace from a base revision",
+      "description": "As a coding agent, I want an isolated workspace created from a named base revision, so that my edits do not disturb another participant's working copy.",
+      "acceptanceCriteria": [
+        "Beginning a change creates an isolated Jujutsu workspace from the specified (or default) base revision",
+        "Concurrent workspaces for different change sets do not share working-copy state",
+        "Workspace creation failures produce a recoverable domain-facing error"
+      ],
+      "priority": 6,
+      "passes": false
+    },
+    {
+      "id": "US-007",
+      "title": "Structured workspace details",
+      "description": "As a coding agent, I want workspace details returned as structured data, so that I do not need to scrape terminal output.",
+      "acceptanceCriteria": [
+        "Workspace name, path, base revision, and current change/commit IDs are returned as structured JSON from MCP tools",
+        "No workspace information is available only via free-text terminal output"
+      ],
+      "priority": 7,
+      "passes": false
+    },
+    {
+      "id": "US-008",
+      "title": "Claim repository paths",
+      "description": "As a coding agent, I want to claim one or more repository paths, so that other participants can see my intended editing scope.",
+      "acceptanceCriteria": [
+        "`claim_paths` accepts one or more repository-relative paths for a given change set",
+        "Claimed paths are persisted and visible in change-set state",
+        "Claims are repository-relative and rejected if they escape the repository root (via `..`, symlinks, or absolute paths)"
+      ],
+      "priority": 8,
+      "passes": false
+    },
+    {
+      "id": "US-009",
+      "title": "File and directory claim scopes",
+      "description": "As a coding agent, I want claims to support both individual files and directory scopes, so that ownership can match the task.",
+      "acceptanceCriteria": [
+        "A claim may target a single file or a directory",
+        "Directory claims are treated as covering all descendants",
+        "A file claim correctly overlaps an existing ancestor-directory claim",
+        "Paths are normalized consistently (separators, redundant leading/trailing slashes) before comparison"
+      ],
+      "priority": 9,
+      "passes": false
+    },
+    {
+      "id": "US-010",
+      "title": "Immediate overlap warning",
+      "description": "As a coding agent, I want to be warned immediately when my claim overlaps an active change, so that I can coordinate before making incompatible edits.",
+      "acceptanceCriteria": [
+        "Submitting a claim that intersects another active change's claim returns an overlap warning synchronously",
+        "The overlap identifies the other change set and the intersecting scope",
+        "The claim still succeeds (advisory, non-blocking) per the POC's claim policy",
+        "Overlap detection covers exact, ancestor, and descendant overlap, and ignores closed (submitted/accepted/abandoned) changes by default"
+      ],
+      "priority": 10,
+      "passes": false
+    },
+    {
+      "id": "US-011",
+      "title": "Inexpensive non-overlapping claims",
+      "description": "As a coding agent, I want non-overlapping claims to proceed without intervention, so that parallelism remains inexpensive.",
+      "acceptanceCriteria": [
+        "Claims with no active intersection succeed with no warning and no extra confirmation step",
+        "No workflow penalty is imposed on non-overlapping claims"
+      ],
+      "priority": 11,
+      "passes": false
+    },
+    {
+      "id": "US-012",
+      "title": "Inspect active changes and claims",
+      "description": "As a developer, I want to inspect all active changes and claims, so that I can understand concurrent work at a glance.",
+      "acceptanceCriteria": [
+        "`inspect_change_state` (repository-level) returns all active change sets and their claims",
+        "Terminal interface renders the same information in a human-readable view"
+      ],
+      "priority": 12,
+      "passes": false
+    },
+    {
+      "id": "US-013",
+      "title": "Actionable overlap records",
+      "description": "As a developer, I want overlap records to name both change sets and the intersecting scope, so that the warning is actionable.",
+      "acceptanceCriteria": [
+        "Each overlap record includes both change-set IDs and the exact overlapping path scope",
+        "Overlap records are queryable independent of which change set is currently selected"
+      ],
+      "priority": 13,
+      "passes": false
+    },
+    {
+      "id": "US-014",
+      "title": "Checkpoint captures workspace state",
+      "description": "As a coding agent, I want my workspace state captured when I checkpoint, so that my progress is recoverable without manually staging files.",
+      "acceptanceCriteria": [
+        "`checkpoint_change` snapshots the current workspace via Jujutsu without requiring manual staging",
+        "The resulting checkpoint records the Jujutsu change ID and commit ID"
+      ],
+      "priority": 14,
+      "passes": false
+    },
+    {
+      "id": "US-015",
+      "title": "Checkpoint summary reflects intent",
+      "description": "As a coding agent, I want to summarize a checkpoint in terms of accomplished work, so that history reflects intent rather than raw edits.",
+      "acceptanceCriteria": [
+        "Checkpoint creation accepts a human-readable summary string",
+        "Summary is required and displayed in the checkpoint timeline"
+      ],
+      "priority": 15,
+      "passes": false
+    },
+    {
+      "id": "US-016",
+      "title": "Checkpoint linked to Jujutsu identifiers",
+      "description": "As a coding agent, I want each checkpoint linked to its Jujutsu change or commit identifier, so that it can be reproduced and exported.",
+      "acceptanceCriteria": [
+        "Every checkpoint record stores the exact Jujutsu change ID and commit ID at capture time",
+        "These identifiers are sufficient to re-locate the exact snapshot later via the repository adapter, even if Jujutsu later rewrites the underlying commit"
+      ],
+      "priority": 16,
+      "passes": false
+    },
+    {
+      "id": "US-017",
+      "title": "Chronological checkpoint timeline",
+      "description": "As a developer, I want to see a chronological checkpoint timeline for each change, so that I can understand how the work evolved.",
+      "acceptanceCriteria": [
+        "Change-set state includes an ordered list of checkpoints with timestamps and summaries",
+        "Terminal view renders this timeline for the selected change"
+      ],
+      "priority": 17,
+      "passes": false
+    },
+    {
+      "id": "US-018",
+      "title": "Attach validation evidence",
+      "description": "As a coding agent, I want to attach test, lint, build, security, screenshot, or manual-review evidence, so that readiness is machine-readable.",
+      "acceptanceCriteria": [
+        "`attach_evidence` accepts type (`test`, `lint`, `build`, `security`, `screenshot`, `manual`), label, outcome, method/command, and concise output",
+        "Evidence is linked to a specific checkpoint ID, not just the change set"
+      ],
+      "priority": 18,
+      "passes": false
+    },
+    {
+      "id": "US-019",
+      "title": "Evidence tied to outcome and checkpoint",
+      "description": "As a coding agent, I want evidence to record its outcome and checkpoint, so that stale validation cannot silently approve newer code.",
+      "acceptanceCriteria": [
+        "Evidence outcome is one of `passed`/`failed` and stored immutably once recorded",
+        "Creating a new checkpoint marks prior evidence as stale for submission purposes"
+      ],
+      "priority": 19,
+      "passes": false
+    },
+    {
+      "id": "US-020",
+      "title": "Distinguish evidence freshness for review",
+      "description": "As a reviewer, I want failed and stale evidence clearly distinguished from passing current evidence, so that I can judge readiness correctly.",
+      "acceptanceCriteria": [
+        "Change-set summary and terminal view distinguish passing-current, failed, and stale evidence",
+        "Submission gate logic only counts passing evidence attached to the latest checkpoint"
+      ],
+      "priority": 20,
+      "passes": false
+    },
+    {
+      "id": "US-021",
+      "title": "Reject submission without a checkpoint",
+      "description": "As a coding agent, I want submission rejected when no checkpoint exists, so that empty or unrecorded work cannot be reviewed.",
+      "acceptanceCriteria": [
+        "`submit_change` on a change set with zero checkpoints fails with a clear, recoverable error",
+        "No Git-compatible export occurs on this rejection path"
+      ],
+      "priority": 21,
+      "passes": false
+    },
+    {
+      "id": "US-022",
+      "title": "Reject submission without passing evidence",
+      "description": "As a coding agent, I want submission rejected when no current passing evidence exists, so that unvalidated work is not presented as ready.",
+      "acceptanceCriteria": [
+        "`submit_change` fails when no passing evidence is attached to the latest checkpoint",
+        "The rejection message states what evidence is missing or stale"
+      ],
+      "priority": 22,
+      "passes": false
+    },
+    {
+      "id": "US-023",
+      "title": "Report unresolved overlaps at submission",
+      "description": "As a coding agent, I want unresolved overlaps reported during submission, so that coordination debt remains visible.",
+      "acceptanceCriteria": [
+        "Submission response includes any active overlaps involving the change set",
+        "Overlaps are reported prominently but do not block submission under the initial (advisory) policy"
+      ],
+      "priority": 23,
+      "passes": false
+    },
+    {
+      "id": "US-024",
+      "title": "Distinguish warnings from blocking conditions",
+      "description": "As a developer, I want the POC to distinguish warnings from blocking conditions, so that its policy can be evaluated explicitly.",
+      "acceptanceCriteria": [
+        "Submission responses and terminal output clearly label each condition as blocking or advisory",
+        "README documents which conditions block vs. warn, and that this is a deliberate, revisitable policy choice"
+      ],
+      "priority": 24,
+      "passes": false
+    },
+    {
+      "id": "US-025",
+      "title": "Rich submission summary for reviewers",
+      "description": "As a reviewer, I want a submitted change summarized by intent, claims, checkpoints, evidence, dependencies, and conflicts, so that review begins with useful context.",
+      "acceptanceCriteria": [
+        "Submitted change-set state includes intent, claims, checkpoint history, evidence, dependencies, and overlap/conflict records in one structured summary",
+        "This summary is available via both MCP (`inspect_change_state`) and the terminal interface"
+      ],
+      "priority": 25,
+      "passes": false
+    },
+    {
+      "id": "US-026",
+      "title": "Git-compatible export on submission",
+      "description": "As a developer, I want a submitted change exported through the Git compatibility layer, so that existing Git tools can inspect it.",
+      "acceptanceCriteria": [
+        "On successful submission, the repository adapter creates or updates a namespaced Git-compatible reference derived from the change-set ID",
+        "The exported reference is visible via plain `git log`/`git show` without any POC tooling",
+        "The exact Jujutsu command syntax used is selected against the installed version rather than hard-coded"
+      ],
+      "priority": 26,
+      "passes": false
+    },
+    {
+      "id": "US-027",
+      "title": "Interactive terminal renders full relevant state",
+      "description": "As a developer, I want an interactive terminal interface that renders the complete relevant state after every action, so that I can feel how the state model behaves.",
+      "acceptanceCriteria": [
+        "Terminal clears and re-renders after every action, showing: selected change, all active changes/intents, claims/overlaps, latest checkpoints, evidence freshness, submission eligibility, and available keyboard actions",
+        "Terminal calls only the coordination service — no business logic is duplicated in the terminal layer"
+      ],
+      "priority": 27,
+      "passes": false
+    },
+    {
+      "id": "US-028",
+      "title": "Dedicated MCP tool per lifecycle action",
+      "description": "As a coding agent, I want dedicated MCP tools for each lifecycle action, so that tool selection and validation remain predictable.",
+      "acceptanceCriteria": [
+        "Exactly six tools are exposed: `inspect_change_state`, `begin_change`, `claim_paths`, `checkpoint_change`, `attach_evidence`, `submit_change`",
+        "Each tool has a tight Zod input schema, description, and title"
+      ],
+      "priority": 28,
+      "passes": false
+    },
+    {
+      "id": "US-029",
+      "title": "Separated and annotated read/write MCP operations",
+      "description": "As a coding agent, I want read-only and mutating MCP operations separated and annotated, so that hosts can apply appropriate permissions.",
+      "acceptanceCriteria": [
+        "`inspect_change_state` is annotated read-only",
+        "Mutating tools carry correct destructive/idempotent/open-world annotations per MCP conventions"
+      ],
+      "priority": 29,
+      "passes": false
+    },
+    {
+      "id": "US-030",
+      "title": "Structured results with recovery guidance",
+      "description": "As a coding agent, I want structured JSON results containing IDs and recovery guidance, so that I can continue after successful or failed operations.",
+      "acceptanceCriteria": [
+        "Every MCP mutation returns the affected change-set ID and an updated state summary as JSON text",
+        "Every MCP error includes guidance on how to recover or discover valid IDs"
+      ],
+      "priority": 30,
+      "passes": false
+    },
+    {
+      "id": "US-031",
+      "title": "Deterministic two-agent demonstration",
+      "description": "As a POC evaluator, I want a deterministic two-agent demonstration, so that I can observe both successful parallelism and an overlap case quickly.",
+      "acceptanceCriteria": [
+        "A single command runs the full scripted scenario (Agents A and B) start to finish, deterministically",
+        "The scenario asserts overlap detection occurred and fails fast if it did not"
+      ],
+      "priority": 31,
+      "passes": false
+    },
+    {
+      "id": "US-032",
+      "title": "Demonstration shows blocked submission and remediation",
+      "description": "As a POC evaluator, I want the demonstration to show a blocked submission followed by successful remediation, so that the value of evidence gates is visible.",
+      "acceptanceCriteria": [
+        "Scenario includes at least one rejected submission (missing evidence) followed by a successful resubmission after evidence is attached",
+        "Scenario asserts both the rejection reason and the successful resubmission outcome"
+      ],
+      "priority": 32,
+      "passes": false
+    },
+    {
+      "id": "US-033",
+      "title": "One command each for prototype and demonstration",
+      "description": "As a POC evaluator, I want one command to launch the interactive prototype and one command to run the demonstration, so that setup friction does not obscure the product question.",
+      "acceptanceCriteria": [
+        "A documented package script launches the interactive terminal prototype",
+        "A separate documented package script runs the deterministic scenario end-to-end"
+      ],
+      "priority": 33,
+      "passes": false
+    },
+    {
+      "id": "US-034",
+      "title": "Documented reset operation",
+      "description": "As a developer, I want a documented reset operation, so that I can repeat the experiment from a clean state.",
+      "acceptanceCriteria": [
+        "A reset command/script removes all prototype-owned state (SQLite DB, workspaces) without touching the source repository",
+        "README documents the exact reset command and what it deletes"
+      ],
+      "priority": 34,
+      "passes": false
+    },
+    {
+      "id": "US-035",
+      "title": "Documented route back to plain Git",
+      "description": "As a developer, I want a documented route back to plain Git, so that adopting the POC never traps repository history.",
+      "acceptanceCriteria": [
+        "README documents how to inspect and continue working with the repository using only Git/Jujutsu after the POC is removed",
+        "Removing the POC's prototype directory leaves the source repository and its Git history fully intact and usable"
+      ],
+      "priority": 35,
+      "passes": false
+    }
+  ]
+}

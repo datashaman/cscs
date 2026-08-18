@@ -1,0 +1,30 @@
+# Agent-Native Change-Set Source Control POC
+
+A prototype exploring how parallel coding agents could coordinate through
+source control: intent, active ownership, overlapping work, automatic
+checkpoints, dependencies, validation evidence, and readiness for review —
+on top of a Git repository colocated with Jujutsu.
+
+## Status
+
+Early-stage POC. Implemented so far:
+
+- `cscs init <path>` — initializes the POC against an existing local Git
+  repository. Runs a preflight check for Node.js, Git, and Jujutsu and
+  reports direct setup guidance for anything missing. Never modifies the
+  target repository's tracked history.
+
+## Usage
+
+```sh
+npm install
+npm run cli -- init /path/to/existing/git/repo
+```
+
+## Development
+
+```sh
+npm run typecheck
+npm run lint
+npm test
+```
