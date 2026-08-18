@@ -190,7 +190,8 @@
         "Summary is required and displayed in the checkpoint timeline"
       ],
       "priority": 15,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-016",

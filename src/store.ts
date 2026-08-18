@@ -20,6 +20,7 @@ export interface CheckpointRecord {
   id: string;
   changeId: string;
   commitId: string;
+  summary: string;
   createdAt: string;
 }
 

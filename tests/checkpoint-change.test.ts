@@ -53,6 +53,7 @@ describe("checkpointChange", () => {
     const result = await checkpointChange({
       repoPath,
       id: begun.changeSet!.id,
+      summary: "Added new-file.txt",
     });
 
     expect(result.ok).toBe(true);
@@ -60,6 +61,7 @@ describe("checkpointChange", () => {
     expect(result.checkpoint).toBeDefined();
     expect(result.checkpoint!.changeId).toMatch(/^[a-z]+$/);
     expect(result.checkpoint!.commitId).toMatch(/^[0-9a-f]+$/);
+    expect(result.checkpoint!.summary).toBe("Added new-file.txt");
     expect(() =>
       new Date(result.checkpoint!.createdAt).toISOString(),
     ).not.toThrow();
@@ -82,6 +84,7 @@ describe("checkpointChange", () => {
     const result = await checkpointChange({
       repoPath,
       id: begun.changeSet!.id,
+      summary: "Initial checkpoint",
     });
 
     expect(result.changeSet?.checkpoints).toHaveLength(1);
@@ -101,6 +104,7 @@ describe("checkpointChange", () => {
     const first = await checkpointChange({
       repoPath,
       id: begun.changeSet!.id,
+      summary: "First checkpoint",
     });
 
     await writeFile(
@@ -111,6 +115,7 @@ describe("checkpointChange", () => {
     const second = await checkpointChange({
       repoPath,
       id: begun.changeSet!.id,
+      summary: "Second checkpoint",
     });
 
     expect(second.ok).toBe(true);
@@ -130,6 +135,7 @@ describe("checkpointChange", () => {
     const result = await checkpointChange({
       repoPath,
       id: "nonexistent-id",
+      summary: "Some summary",
     });
 
     expect(result.ok).toBe(false);
@@ -141,9 +147,31 @@ describe("checkpointChange", () => {
     const result = await checkpointChange({
       repoPath: join(workDir, "does-not-exist"),
       id: "some-id",
+      summary: "Some summary",
     });
 
     expect(result.ok).toBe(false);
     expect(result.errors[0]).toMatch(/does not exist/);
+  });
+
+  it("rejects a checkpoint with no summary", async () => {
+    const begun = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+    });
+
+    const result = await checkpointChange({
+      repoPath,
+      id: begun.changeSet!.id,
+      summary: "   ",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.checkpoint).toBeUndefined();
+    expect(result.errors[0]).toMatch(/summary is required/);
+
+    const persisted = await loadChangeSets(repoPath);
+    expect(persisted[0].checkpoints).toEqual([]);
   });
 });

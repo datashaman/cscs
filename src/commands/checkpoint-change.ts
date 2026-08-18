@@ -14,6 +14,7 @@ import {
 export interface CheckpointChangeOptions {
   repoPath: string;
   id: string;
+  summary: string;
 }
 
 export interface CheckpointChangeResult {
@@ -48,6 +49,12 @@ export async function checkpointChange(
     return { ok: false, repoPath, id, errors };
   }
 
+  const summary = options.summary?.trim() ?? "";
+  if (!summary) {
+    errors.push("A checkpoint summary is required.");
+    return { ok: false, repoPath, id, errors };
+  }
+
   const changeSet = await getChangeSetById(repoPath, id);
   if (!changeSet) {
     const known = (await loadChangeSets(repoPath)).map((c) => c.id);
@@ -73,6 +80,7 @@ export async function checkpointChange(
     id: randomUUID(),
     changeId: head!.changeId,
     commitId: head!.commitId,
+    summary,
     createdAt: new Date().toISOString(),
   };
 

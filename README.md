@@ -57,12 +57,14 @@ Early-stage POC. Implemented so far:
   claim collision across all active change sets — each record names both
   change-set ids/actors and the exact overlapping path and scope, and is
   queryable independent of which change set (if any) is currently selected.
-- `cscs checkpoint <path> <id>` — captures the change set's current workspace
-  state as a checkpoint. Jujutsu has no staging area, so this requires no
-  manual `git add`/`jj commit` step: querying the workspace's current change
-  automatically snapshots any file edits first. The resulting checkpoint
-  records the exact Jujutsu change id and commit id at capture time and is
-  appended to the change set's checkpoint history.
+- `cscs checkpoint <path> <id> --summary <summary>` — captures the change
+  set's current workspace state as a checkpoint. Jujutsu has no staging area,
+  so this requires no manual `git add`/`jj commit` step: querying the
+  workspace's current change automatically snapshots any file edits first.
+  The resulting checkpoint records the exact Jujutsu change id and commit id
+  at capture time, plus the required human-readable `--summary` describing
+  the work accomplished, and is appended to the change set's checkpoint
+  history.
 
 ## Usage
 

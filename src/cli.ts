@@ -174,8 +174,16 @@ program
     "path to the local Git repository the POC was initialized against",
   )
   .argument("<id>", "the change-set id to checkpoint")
-  .action(async (path: string, id: string) => {
-    const result = await checkpointChange({ repoPath: path, id });
+  .requiredOption(
+    "--summary <summary>",
+    "human-readable summary of the work accomplished in this checkpoint",
+  )
+  .action(async (path: string, id: string, opts: { summary: string }) => {
+    const result = await checkpointChange({
+      repoPath: path,
+      id,
+      summary: opts.summary,
+    });
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) {
       process.exitCode = 1;
