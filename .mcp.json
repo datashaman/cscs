@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "cscs": {
+      "type": "stdio",
+      "command": "cscs-mcp",
+      "args": [],
+      "env": {}
+    }
+  }
+}
