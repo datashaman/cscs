@@ -175,6 +175,13 @@ exposes exactly six lifecycle tools: `inspect_change_state`, `begin_change`,
 Each tool validates its own focused input before calling the same
 `CoordinationService` used by the interactive terminal.
 
+Mutation results are JSON text and always include `changeSetId` (or `null` if
+`begin_change` failed before creating one) plus a fresh `stateSummary` from the
+coordination service. Failed MCP operations also include a structured
+`recovery` object with an `inspect_change_state` retry hint and any currently
+valid change-set/checkpoint IDs, so an agent can correct its inputs and
+continue without parsing error prose.
+
 ## Prototype data
 
 All state the POC owns — the SQLite database, Jujutsu workspaces, and any

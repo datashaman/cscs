@@ -170,7 +170,7 @@ describe("MCP server", () => {
     });
   });
 
-  it("validates input before dispatch and returns command results as JSON text", async () => {
+  it("validates input before dispatch and returns mutation IDs plus updated state as JSON text", async () => {
     const service = createService();
     const { client } = await connect(service);
 
@@ -191,15 +191,99 @@ describe("MCP server", () => {
       id: "change-1",
       paths: ["src/"],
     });
-    expect(valid.content).toEqual([
-      {
-        type: "text",
-        text: JSON.stringify(
-          { ok: true, repoPath: "/repo", id: "change-1", errors: [] },
-          null,
-          2,
-        ),
-      },
-    ]);
+    expect(valid.content).toHaveLength(1);
+    const content = (valid.content as Array<{ type: string; text: string }>)[0];
+    expect(content.type).toBe("text");
+    const result = JSON.parse(content.type === "text" ? content.text : "") as {
+      changeSetId: string;
+      stateSummary: { selectedChangeId?: string };
+    };
+    expect(result.changeSetId).toBe("change-1");
+    expect(result.stateSummary.selectedChangeId).toBe("change-1");
+    expect(service.inspect).toHaveBeenCalledWith("/repo", "change-1");
+  });
+
+  it.each([
+    ["claim_paths", { repoPath: "/repo", id: "change-1", paths: ["src/"] }],
+    ["checkpoint_change", { repoPath: "/repo", id: "change-1", summary: "saved" }],
+    ["attach_evidence", {
+      repoPath: "/repo",
+      id: "change-1",
+      checkpointId: "checkpoint-1",
+      type: "test",
+      label: "unit",
+      outcome: "passed",
+      method: "npm test",
+    }],
+    ["submit_change", { repoPath: "/repo", id: "change-1" }],
+  ])("returns the affected ID and state summary from %s", async (name, args) => {
+    const { client } = await connect();
+    const response = await client.callTool({ name, arguments: args });
+    const content = (response.content as Array<{ type: string; text: string }>)[0];
+    const result = JSON.parse(content.type === "text" ? content.text : "") as {
+      changeSetId: string;
+      stateSummary: { selectedChangeId?: string };
+    };
+
+    expect(result.changeSetId).toBe("change-1");
+    expect(result.stateSummary.selectedChangeId).toBe("change-1");
+  });
+
+  it("returns the newly created ID and state summary from begin_change", async () => {
+    const service = createService();
+    vi.mocked(service.begin).mockResolvedValue({
+      ok: true,
+      repoPath: "/repo",
+      changeSet: { id: "new-change" } as never,
+      errors: [],
+    });
+    const { client } = await connect(service);
+    const response = await client.callTool({
+      name: "begin_change",
+      arguments: { repoPath: "/repo", actor: "agent", intent: "implement" },
+    });
+    const content = (response.content as Array<{ type: string; text: string }>)[0];
+    const result = JSON.parse(content.type === "text" ? content.text : "") as {
+      changeSetId: string;
+      stateSummary: { selectedChangeId?: string };
+    };
+
+    expect(result.changeSetId).toBe("new-change");
+    expect(result.stateSummary.selectedChangeId).toBe("new-change");
+    expect(service.inspect).toHaveBeenCalledWith("/repo", "new-change");
+  });
+
+  it("returns recovery guidance and discoverable IDs for command errors", async () => {
+    const service = createService();
+    vi.mocked(service.claim).mockResolvedValue({
+      ok: false,
+      repoPath: "/repo",
+      id: "missing",
+      errors: ["No change set found with id missing."],
+    });
+    vi.mocked(service.inspect).mockResolvedValue({
+      ok: true,
+      repoPath: "/repo",
+      selectedChangeId: "change-1",
+      activeChanges: [{ id: "change-1", checkpointHistory: [{ id: "checkpoint-1" }] }] as never,
+      overlaps: [],
+      errors: [],
+    });
+    const { client } = await connect(service);
+    const response = await client.callTool({
+      name: "claim_paths",
+      arguments: { repoPath: "/repo", id: "missing", paths: ["src/"] },
+    });
+    const content = (response.content as Array<{ type: string; text: string }>)[0];
+    const result = JSON.parse(content.type === "text" ? content.text : "") as {
+      recovery: {
+        guidance: string;
+        validChangeSetIds: string[];
+      };
+    };
+
+    expect(response.isError).toBe(true);
+    expect(result.recovery.guidance).toContain("inspect_change_state");
+    expect(result.recovery.validChangeSetIds).toEqual(["change-1"]);
   });
 });
