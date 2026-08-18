@@ -154,7 +154,8 @@
         "Terminal interface renders the same information in a human-readable view"
       ],
       "priority": 12,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-013",

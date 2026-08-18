@@ -1,0 +1,156 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { claimPaths } from "../src/commands/claim-paths.js";
+import { beginChange } from "../src/commands/begin-change.js";
+import {
+  formatChangeState,
+  inspectChangeState,
+} from "../src/commands/inspect-change-state.js";
+
+const execFileAsync = promisify(execFile);
+
+async function git(cwd: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync("git", args, { cwd });
+  return stdout;
+}
+
+describe("inspectChangeState", () => {
+  let workDir: string;
+  let repoPath: string;
+
+  beforeEach(async () => {
+    workDir = await mkdtemp(join(tmpdir(), "cscs-inspect-change-state-test-"));
+    repoPath = join(workDir, "repo");
+    await execFileAsync("git", ["init", repoPath]);
+    await git(repoPath, ["config", "user.email", "test@example.com"]);
+    await git(repoPath, ["config", "user.name", "Test"]);
+    await writeFile(join(repoPath, "README.md"), "hello\n");
+    await git(repoPath, ["add", "README.md"]);
+    await git(repoPath, ["commit", "-m", "initial commit"]);
+    await execFileAsync("jj", ["git", "init", "--colocate", repoPath]);
+  });
+
+  afterEach(async () => {
+    await rm(workDir, { recursive: true, force: true });
+  });
+
+  it("returns an empty list when no change sets exist yet", async () => {
+    const result = await inspectChangeState({ repoPath });
+
+    expect(result.ok).toBe(true);
+    expect(result.changeSets).toEqual([]);
+  });
+
+  it("returns all active change sets and their claims", async () => {
+    const a = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+    });
+    await claimPaths({
+      repoPath,
+      id: a.changeSet!.id,
+      paths: ["src/auth.ts"],
+    });
+
+    const b = await beginChange({
+      repoPath,
+      actor: "agent-b",
+      intent: "Fix a bug in billing",
+    });
+    await claimPaths({
+      repoPath,
+      id: b.changeSet!.id,
+      paths: ["src/billing/"],
+    });
+
+    const result = await inspectChangeState({ repoPath });
+
+    expect(result.ok).toBe(true);
+    expect(result.changeSets).toHaveLength(2);
+
+    const found = result.changeSets.find((c) => c.id === a.changeSet!.id);
+    expect(found?.actor).toBe("agent-a");
+    expect(found?.intent).toBe("Refactor the auth module");
+    expect(found?.claims).toEqual([
+      { path: "src/auth.ts", scope: "file", claimedAt: expect.any(String) },
+    ]);
+
+    const foundB = result.changeSets.find((c) => c.id === b.changeSet!.id);
+    expect(foundB?.claims).toEqual([
+      { path: "src/billing", scope: "directory", claimedAt: expect.any(String) },
+    ]);
+  });
+
+  it("fails with a clear error when the path does not exist", async () => {
+    const result = await inspectChangeState({
+      repoPath: join(workDir, "does-not-exist"),
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toMatch(/does not exist/);
+  });
+});
+
+describe("formatChangeState", () => {
+  let workDir: string;
+  let repoPath: string;
+
+  beforeEach(async () => {
+    workDir = await mkdtemp(join(tmpdir(), "cscs-format-change-state-test-"));
+    repoPath = join(workDir, "repo");
+    await execFileAsync("git", ["init", repoPath]);
+    await git(repoPath, ["config", "user.email", "test@example.com"]);
+    await git(repoPath, ["config", "user.name", "Test"]);
+    await writeFile(join(repoPath, "README.md"), "hello\n");
+    await git(repoPath, ["add", "README.md"]);
+    await git(repoPath, ["commit", "-m", "initial commit"]);
+    await execFileAsync("jj", ["git", "init", "--colocate", repoPath]);
+  });
+
+  afterEach(async () => {
+    await rm(workDir, { recursive: true, force: true });
+  });
+
+  it("renders a human-readable message when there are no active change sets", async () => {
+    const result = await inspectChangeState({ repoPath });
+    expect(formatChangeState(result)).toBe("No active change sets.");
+  });
+
+  it("renders each change set's actor, intent, and claims", async () => {
+    const begun = await beginChange({
+      repoPath,
+      actor: "agent-a",
+      intent: "Refactor the auth module",
+    });
+    await claimPaths({
+      repoPath,
+      id: begun.changeSet!.id,
+      paths: ["src/auth.ts"],
+    });
+
+    const result = await inspectChangeState({ repoPath });
+    const text = formatChangeState(result);
+
+    expect(text).toContain(begun.changeSet!.id);
+    expect(text).toContain("agent-a");
+    expect(text).toContain("Refactor the auth module");
+    expect(text).toContain("src/auth.ts [file]");
+  });
+
+  it("renders the error when the underlying result is not ok", () => {
+    const text = formatChangeState({
+      ok: false,
+      repoPath: "/nonexistent",
+      changeSets: [],
+      errors: ["Path does not exist: /nonexistent"],
+    });
+    expect(text).toBe("Error: Path does not exist: /nonexistent");
+  });
+});

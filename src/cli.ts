@@ -7,6 +7,10 @@ import { beginChange } from "./commands/begin-change.js";
 import { showChange } from "./commands/show-change.js";
 import { getWorkspaceDetails } from "./commands/workspace-details.js";
 import { claimPaths } from "./commands/claim-paths.js";
+import {
+  formatChangeState,
+  inspectChangeState,
+} from "./commands/inspect-change-state.js";
 
 const program = new Command();
 
@@ -131,6 +135,29 @@ program
       paths: claimPaths_,
     });
     console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
+
+program
+  .command("inspect")
+  .description(
+    "Inspect all active change sets and their claims across the repository",
+  )
+  .argument(
+    "<path>",
+    "path to the local Git repository the POC was initialized against",
+  )
+  .option(
+    "--json",
+    "output structured JSON instead of the human-readable view",
+  )
+  .action(async (path: string, opts: { json?: boolean }) => {
+    const result = await inspectChangeState({ repoPath: path });
+    console.log(
+      opts.json ? JSON.stringify(result, null, 2) : formatChangeState(result),
+    );
     if (!result.ok) {
       process.exitCode = 1;
     }

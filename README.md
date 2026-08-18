@@ -49,6 +49,11 @@ Early-stage POC. Implemented so far:
   another active change set (exact match, ancestor, or descendant), the
   result includes an `overlaps` list naming the other change set and the
   intersecting paths — this is advisory only: the claim still succeeds.
+- `cscs inspect <path> [--json]` — inspects all active change sets and their
+  claims across the repository, so concurrent work can be understood at a
+  glance. Prints a human-readable view by default (actor, intent, workspace,
+  and claims per change set); pass `--json` for the same information as
+  structured data.
 
 ## Usage
 
