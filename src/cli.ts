@@ -3,6 +3,7 @@ import { Command } from "commander";
 
 import { initRepo } from "./commands/init.js";
 import { resetRepo } from "./commands/reset.js";
+import { beginChange } from "./commands/begin-change.js";
 
 const program = new Command();
 
@@ -32,6 +33,33 @@ program
   .argument("<path>", "path to the local Git repository the POC was initialized against")
   .action(async (path: string) => {
     const result = await resetRepo({ repoPath: path });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
+
+program
+  .command("begin-change")
+  .description("Begin a new change set with an actor and an intent")
+  .argument(
+    "<path>",
+    "path to the local Git repository the POC was initialized against",
+  )
+  .requiredOption(
+    "--actor <actor>",
+    "identifier of the agent or developer beginning the change",
+  )
+  .requiredOption(
+    "--intent <intent>",
+    "concise description of what this change set is trying to accomplish",
+  )
+  .action(async (path: string, opts: { actor: string; intent: string }) => {
+    const result = await beginChange({
+      repoPath: path,
+      actor: opts.actor,
+      intent: opts.intent,
+    });
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) {
       process.exitCode = 1;

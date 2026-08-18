@@ -15,6 +15,9 @@ Early-stage POC. Implemented so far:
   target repository's tracked history.
 - `cscs reset <path>` — removes all prototype-owned state, leaving the
   source repository untouched.
+- `cscs begin-change <path> --actor <actor> --intent <intent>` — begins a
+  new change set with a concise intent, stored under `.cscs/`. Rejects a
+  missing or empty actor/intent with a clear error.
 
 ## Usage
 

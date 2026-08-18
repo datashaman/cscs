@@ -36,3 +36,15 @@
   - `resetRepo` only ever deletes the single `.cscs` path via `rm(..., { recursive: true, force: true })` — `force: true` means it's already a no-op (not an error) when the directory doesn't exist, so no separate "already clean" branch was needed beyond tracking `removed` for reporting.
   - US-004+ (begin_change, change-set IDs, workspaces) will likely introduce the actual SQLite DB and Jujutsu workspace storage under this `.cscs/` directory — this story only established the convention and reset path, no persistence exists yet.
 ---
+
+## [2026-08-18] - US-004
+- Added `src/store.ts`: a minimal JSON-file-backed store (`.cscs/changes.json`) for `ChangeSetRecord { id, actor, intent, createdAt }`, with `loadChangeSets`/`saveChangeSets`/`addChangeSet`. Deliberately not SQLite yet — nothing needs relational queries until claims/checkpoints/evidence land, and this keeps the change minimal; revisit if/when a later story needs joins or transactional multi-table writes.
+- Added `beginChange` in `src/commands/begin-change.ts`: validates the repo path exists, requires non-empty (post-trim) `actor` and `intent`, assigns a `crypto.randomUUID()` id, and persists the record via `addChangeSet`. Returns the same structured `{ ok, ...fields, errors }` shape as `init`/`reset`.
+- Wired `cscs begin-change <path> --actor <actor> --intent <intent>` into the CLI as the terminal-facing equivalent (no MCP server or interactive terminal UI exists yet — those are US-027/US-028; this CLI command is the current stand-in interface, same as `init`/`reset`).
+- Files changed: `src/store.ts` (new), `src/commands/begin-change.ts` (new), `tests/begin-change.test.ts` (new), `src/cli.ts`, `README.md`, `vitest.config.ts` (new).
+- **Learnings for future iterations:**
+  - Full test suite (`npm test`) intermittently timed out on an unrelated `init.test.ts` case (default vitest 5s `testTimeout`) once four subprocess-heavy test files (each spawning real `git`/`jj`) ran in parallel — not a regression from this story, reproduced by running `init.test.ts` alone (passes) vs. the full suite (flaky). Fixed at the root: added `vitest.config.ts` raising `testTimeout` to 20000ms. Future stories that add more subprocess-spawning tests should not need to touch this again.
+  - The change-set ID is a `crypto.randomUUID()` assigned at creation and persisted immediately — US-005 (stable change-set ID) can build directly on this; no ID-generation rework should be needed, just confirm/extend guarantees (never reused after abandon/submit) once those lifecycle states exist.
+  - `ChangeSetRecord` in `src/store.ts` is intentionally minimal (no `status`, no claims/checkpoints/evidence yet) — extend this same interface/file in place for US-005 through at least US-023 rather than introducing a second store module.
+  - Command pattern continues: business logic in `src/commands/<name>.ts` returning `{ ok, ...fields, errors }`, CLI in `src/cli.ts` only does `console.log`/`process.exitCode`. Keep following this for `claim_paths`, `checkpoint_change`, `attach_evidence`, `submit_change` so US-028's MCP wrappers can call the same command functions directly.
+---

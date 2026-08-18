@@ -51,7 +51,8 @@
         "Empty or missing intent is rejected with a clear error"
       ],
       "priority": 4,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-005",
