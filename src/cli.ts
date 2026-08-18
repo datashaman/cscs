@@ -32,7 +32,11 @@ program
   .description(
     "Initialize the POC against an existing local Git repository",
   )
-  .argument("<path>", "path to an existing local Git repository")
+  .argument(
+    "[path]",
+    "path to an existing local Git repository",
+    ".",
+  )
   .action(async (path: string) => {
     const result = await initRepo({ repoPath: path });
     console.log(JSON.stringify(result, null, 2));
@@ -46,7 +50,11 @@ program
   .description(
     "Remove all prototype-owned state for the POC, leaving the source repository untouched",
   )
-  .argument("<path>", "path to the local Git repository the POC was initialized against")
+  .argument(
+    "[path]",
+    "path to the local Git repository the POC was initialized against",
+    ".",
+  )
   .action(async (path: string) => {
     const result = await resetRepo({ repoPath: path });
     console.log(JSON.stringify(result, null, 2));
@@ -161,8 +169,9 @@ program
     "Inspect all active change sets and their claims across the repository",
   )
   .argument(
-    "<path>",
+    "[path]",
     "path to the local Git repository the POC was initialized against",
+    ".",
   )
   .option(
     "--json",
@@ -282,8 +291,9 @@ program
   .command("terminal")
   .description("Launch the interactive full-state coordination terminal")
   .argument(
-    "<path>",
+    "[path]",
     "path to the local Git repository the POC was initialized against",
+    ".",
   )
   .action(async (path: string) => {
     await runInteractiveTerminal({ repoPath: path });

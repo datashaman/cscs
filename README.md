@@ -9,13 +9,15 @@ on top of a Git repository colocated with Jujutsu.
 
 Early-stage POC. Implemented so far:
 
-- `cscs init <path>` — initializes the POC against an existing local Git
-  repository. Runs a preflight check for Node.js, Git, and Jujutsu and
-  reports direct setup guidance for anything missing. Never modifies the
-  target repository's tracked history.
-- `npm run reset -- <path>` — removes all disposable prototype-owned state,
-  leaving the source repository untouched. See "Reset to a clean state"
-  below for the exact deletion boundary.
+- `cscs init [path]` — initializes the POC against an existing local Git
+  repository. `path` defaults to the current directory when omitted. Runs a
+  preflight check for Node.js, Git, and Jujutsu and reports direct setup
+  guidance for anything missing. Never modifies the target repository's
+  tracked history.
+- `npm run reset -- [path]` — removes all disposable prototype-owned state
+  (`path` defaults to the current directory when omitted), leaving the
+  source repository untouched. See "Reset to a clean state" below for the
+  exact deletion boundary.
 - `cscs begin-change <path> --actor <actor> --intent <intent> [--base-revision <revision>]` —
   begins a new change set with a concise intent, stored under `.cscs/`.
   Rejects a missing or empty actor/intent with a clear error. Assigns each
@@ -53,7 +55,7 @@ Early-stage POC. Implemented so far:
   another active change set (exact match, ancestor, or descendant), the
   result includes an `overlaps` list naming the other change set and the
   intersecting paths — this is advisory only: the claim still succeeds.
-- `cscs inspect <path> [--json]` — inspects all active change sets and their
+- `cscs inspect [path] [--json]` — inspects all active change sets and their
   claims across the repository, so concurrent work can be understood at a
   glance. Prints a human-readable view by default (actor, intent, workspace,
   claims, and checkpoint timeline per change set); pass `--json` for the
