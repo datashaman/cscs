@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { attachEvidence } from "../src/commands/attach-evidence.js";
 import { beginChange } from "../src/commands/begin-change.js";
 import { checkpointChange } from "../src/commands/checkpoint-change.js";
 import { submitChange } from "../src/commands/submit-change.js";
@@ -58,13 +59,88 @@ describe("submitChange", () => {
     expect(afterHead).toBe(beforeHead);
   });
 
-  it("proceeds past the checkpoint gate once a checkpoint exists", async () => {
+  it("rejects submission when no evidence has been attached", async () => {
     const checkpoint = await checkpointChange({
       repoPath,
       id: changeId,
       summary: "Initial checkpoint",
     });
     expect(checkpoint.ok).toBe(true);
+
+    const result = await submitChange({ repoPath, id: changeId });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/no evidence/i);
+  });
+
+  it("rejects submission when the only evidence attached to the latest checkpoint failed", async () => {
+    const checkpoint = await checkpointChange({
+      repoPath,
+      id: changeId,
+      summary: "Initial checkpoint",
+    });
+    await attachEvidence({
+      repoPath,
+      id: changeId,
+      checkpointId: checkpoint.checkpoint!.id,
+      type: "test",
+      label: "unit tests",
+      outcome: "failed",
+      method: "npm test",
+    });
+
+    const result = await submitChange({ repoPath, id: changeId });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/no passing evidence/i);
+    expect(result.errors.join(" ")).toMatch(/1 failed/);
+  });
+
+  it("rejects submission when passing evidence is attached to a superseded checkpoint (stale)", async () => {
+    const firstCheckpoint = await checkpointChange({
+      repoPath,
+      id: changeId,
+      summary: "Initial checkpoint",
+    });
+    await attachEvidence({
+      repoPath,
+      id: changeId,
+      checkpointId: firstCheckpoint.checkpoint!.id,
+      type: "test",
+      label: "unit tests",
+      outcome: "passed",
+      method: "npm test",
+    });
+
+    // A newer checkpoint supersedes the evidence above, marking it stale.
+    await checkpointChange({
+      repoPath,
+      id: changeId,
+      summary: "More work",
+    });
+
+    const result = await submitChange({ repoPath, id: changeId });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/no passing evidence/i);
+    expect(result.errors.join(" ")).toMatch(/1 stale/);
+  });
+
+  it("succeeds once passing evidence is attached to the latest checkpoint", async () => {
+    const checkpoint = await checkpointChange({
+      repoPath,
+      id: changeId,
+      summary: "Initial checkpoint",
+    });
+    await attachEvidence({
+      repoPath,
+      id: changeId,
+      checkpointId: checkpoint.checkpoint!.id,
+      type: "test",
+      label: "unit tests",
+      outcome: "passed",
+      method: "npm test",
+    });
 
     const result = await submitChange({ repoPath, id: changeId });
 

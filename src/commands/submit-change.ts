@@ -2,7 +2,9 @@ import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import {
+  classifyEvidenceFreshness,
   getChangeSetById,
+  getPassingCurrentEvidence,
   loadChangeSets,
   type ChangeSetRecord,
 } from "../store.js";
@@ -61,6 +63,34 @@ export async function submitChange(
     errors.push(
       `Change set ${id} has no checkpoints. Capture a checkpoint with checkpoint_change before submitting.`,
     );
+    return { ok: false, repoPath, id, changeSet, errors };
+  }
+
+  // Reject when no current, passing evidence backs the latest checkpoint:
+  // stale or failed evidence must not silently approve newer/unvalidated code.
+  if (getPassingCurrentEvidence(changeSet).length === 0) {
+    if (changeSet.evidence.length === 0) {
+      errors.push(
+        `Change set ${id} has no evidence attached. Attach passing evidence with attach_evidence before submitting.`,
+      );
+    } else {
+      const staleCount = changeSet.evidence.filter(
+        (e) => classifyEvidenceFreshness(changeSet, e) === "stale",
+      ).length;
+      const failedCount = changeSet.evidence.filter(
+        (e) => classifyEvidenceFreshness(changeSet, e) === "failed",
+      ).length;
+      const parts: string[] = [];
+      if (failedCount > 0) {
+        parts.push(`${failedCount} failed`);
+      }
+      if (staleCount > 0) {
+        parts.push(`${staleCount} stale`);
+      }
+      errors.push(
+        `Change set ${id} has no passing evidence attached to the latest checkpoint (${parts.join(", ")}). Attach fresh passing evidence with attach_evidence before submitting.`,
+      );
+    }
     return { ok: false, repoPath, id, changeSet, errors };
   }
 

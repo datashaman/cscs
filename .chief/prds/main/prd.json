@@ -274,7 +274,8 @@
         "The rejection message states what evidence is missing or stale"
       ],
       "priority": 22,
-      "passes": false
+      "passes": true,
+      "inProgress": false
     },
     {
       "id": "US-023",
