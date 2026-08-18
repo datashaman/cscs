@@ -14,7 +14,8 @@
     "lint": "eslint src tests",
     "test": "vitest run",
     "cli": "tsx src/cli.ts",
-    "mcp": "tsx src/mcp-cli.ts"
+    "mcp": "tsx src/mcp-cli.ts",
+    "demo": "tsx src/demo-cli.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
