@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { findAllClaimOverlaps, type OverlapRecord } from "../claims.js";
+import { exportGitReference } from "../jujutsu.js";
 import {
   classifyEvidenceFreshness,
   getPassingCurrentEvidence,
@@ -41,6 +42,7 @@ export interface SubmitChangeResult {
   overlaps: OverlapRecord[];
   conditions: SubmissionCondition[];
   summary?: ChangeSetReviewSummary;
+  exportedRef?: string;
   errors: string[];
 }
 
@@ -169,6 +171,31 @@ export async function submitChange(
     };
   }
 
+  const latestCheckpoint = changeSet.checkpoints.at(-1)!;
+  const { ref, error: exportError } = await exportGitReference(
+    repoPath,
+    id,
+    latestCheckpoint.changeId,
+  );
+  if (exportError) {
+    errors.push(exportError);
+    conditions.unshift({
+      severity: "blocking",
+      code: "git-export-failed",
+      message: exportError,
+    });
+    return {
+      ok: false,
+      repoPath,
+      id,
+      changeSet,
+      overlaps,
+      conditions,
+      summary,
+      errors,
+    };
+  }
+
   return {
     ok: true,
     repoPath,
@@ -177,6 +204,7 @@ export async function submitChange(
     overlaps,
     conditions,
     summary,
+    exportedRef: ref,
     errors,
   };
 }
@@ -201,6 +229,9 @@ export function formatSubmitChange(result: SubmitChangeResult): string {
     `Change set ${result.id} (${result.changeSet.actor}): ${result.changeSet.intent}`,
   );
   lines.push(`Submission: ${result.ok ? "APPROVED" : "REJECTED"}`);
+  if (result.exportedRef) {
+    lines.push(`Git reference: ${result.exportedRef}`);
+  }
 
   if (result.conditions.length === 0) {
     lines.push("Conditions: none");

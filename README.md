@@ -122,7 +122,12 @@ Early-stage POC. Implemented so far:
   history, evidence freshness, dependencies, and conflicts); terminal output
   renders it under `Review summary:`. New changes currently start with an
   empty dependency list because dependency mutation is not yet a lifecycle
-  action in this POC.
+  action in this POC. On approval, the latest checkpoint is exported as the
+  Git branch `refs/heads/cscs/changes/<change-set-id>`, which can be inspected
+  with ordinary commands such as `git log cscs/changes/<change-set-id>` and
+  `git show cscs/changes/<change-set-id>`. The adapter checks `jj --version`
+  and uses `jj bookmark set` on Jujutsu 0.22+ or the former `jj branch set`
+  syntax on older installations, then runs `jj git export`.
 
 ### Submission policy
 

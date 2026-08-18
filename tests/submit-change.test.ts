@@ -138,6 +138,8 @@ describe("submitChange", () => {
   });
 
   it("succeeds once passing evidence is attached to the latest checkpoint", async () => {
+    const workspacePath = join(repoPath, ".cscs", "workspaces", changeId);
+    await writeFile(join(workspacePath, "submitted.txt"), "exported through jj\n");
     const checkpoint = await checkpointChange({
       repoPath,
       id: changeId,
@@ -175,6 +177,24 @@ describe("submitChange", () => {
       expect.objectContaining({ freshness: "passing-current" }),
     ]);
     expect(formatSubmitChange(result)).toContain("Review summary:");
+    expect(result.exportedRef).toBe(`refs/heads/cscs/changes/${changeId}`);
+    expect(formatSubmitChange(result)).toContain(
+      `Git reference: refs/heads/cscs/changes/${changeId}`,
+    );
+
+    // The exported snapshot is discoverable and inspectable with plain Git.
+    const gitLog = await git(repoPath, [
+      "log",
+      "-1",
+      "--format=%H",
+      `cscs/changes/${changeId}`,
+    ]);
+    expect(gitLog.trim()).toBeTruthy();
+    const exportedFile = await git(repoPath, [
+      "show",
+      `cscs/changes/${changeId}:submitted.txt`,
+    ]);
+    expect(exportedFile).toBe("exported through jj\n");
   });
 
   it("reports an active overlap involving the change set without blocking submission", async () => {
