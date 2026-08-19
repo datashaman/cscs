@@ -156,6 +156,38 @@ export async function addCheckpoint(
   return changeSet;
 }
 
+export async function addDependency(
+  repoPath: string,
+  id: string,
+  dependsOnId: string,
+): Promise<ChangeSetRecord> {
+  const changeSets = await loadChangeSets(repoPath);
+  const changeSet = changeSets.find((c) => c.id === id);
+  if (!changeSet) {
+    throw new Error(`No change set found with id ${id}.`);
+  }
+  changeSet.dependencies = [...changeSet.dependencies, dependsOnId];
+  await saveChangeSets(repoPath, changeSets);
+  return changeSet;
+}
+
+export async function removeDependency(
+  repoPath: string,
+  id: string,
+  dependsOnId: string,
+): Promise<ChangeSetRecord> {
+  const changeSets = await loadChangeSets(repoPath);
+  const changeSet = changeSets.find((c) => c.id === id);
+  if (!changeSet) {
+    throw new Error(`No change set found with id ${id}.`);
+  }
+  changeSet.dependencies = changeSet.dependencies.filter(
+    (d) => d !== dependsOnId,
+  );
+  await saveChangeSets(repoPath, changeSets);
+  return changeSet;
+}
+
 export async function addEvidence(
   repoPath: string,
   id: string,

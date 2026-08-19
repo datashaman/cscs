@@ -10,6 +10,11 @@ import { claimPaths } from "./commands/claim-paths.js";
 import { checkpointChange } from "./commands/checkpoint-change.js";
 import { locateCheckpoint } from "./commands/locate-checkpoint.js";
 import { attachEvidence } from "./commands/attach-evidence.js";
+import { addDependencyCommand } from "./commands/add-dependency.js";
+import { removeDependencyCommand } from "./commands/remove-dependency.js";
+import { trackRepo } from "./commands/track-repo.js";
+import { untrackRepo } from "./commands/untrack-repo.js";
+import { formatTriageQueue, triageQueue } from "./commands/triage.js";
 import {
   formatSubmitChange,
   submitChange,
@@ -286,6 +291,84 @@ program
       }
     },
   );
+
+program
+  .command("add-dependency")
+  .description(
+    "Declare that a change set depends on another change set (e.g. an expert's fix depends on the change set it's unblocking)",
+  )
+  .argument(
+    "<path>",
+    "path to the local Git repository the POC was initialized against",
+  )
+  .argument("<id>", "the change-set id that has the dependency")
+  .argument("<dependsOn>", "the change-set id being depended on")
+  .action(async (path: string, id: string, dependsOn: string) => {
+    const result = await addDependencyCommand({ repoPath: path, id, dependsOn });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
+
+program
+  .command("remove-dependency")
+  .description(
+    "Undo a previously declared dependency between two change sets",
+  )
+  .argument(
+    "<path>",
+    "path to the local Git repository the POC was initialized against",
+  )
+  .argument("<id>", "the change-set id the dependency was declared on")
+  .argument("<dependsOn>", "the depended-on change-set id to remove")
+  .action(async (path: string, id: string, dependsOn: string) => {
+    const result = await removeDependencyCommand({ repoPath: path, id, dependsOn });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
+
+program
+  .command("track-repo")
+  .description(
+    "Register a cscs-initialized repository so it appears in `cscs triage`",
+  )
+  .argument("<path>", "path to a repository already initialized with cscs init")
+  .action(async (path: string) => {
+    const result = await trackRepo({ repoPath: path });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
+
+program
+  .command("untrack-repo")
+  .description("Remove a repository from the triage registry")
+  .argument("<path>", "path to a previously tracked repository")
+  .action(async (path: string) => {
+    const result = await untrackRepo({ repoPath: path });
+    console.log(JSON.stringify(result, null, 2));
+  });
+
+program
+  .command("triage")
+  .description(
+    "Show one aggregated, priority-sorted queue of change sets across every tracked repository",
+  )
+  .option(
+    "--json",
+    "output structured JSON instead of the human-readable view",
+  )
+  .action(async (opts: { json?: boolean }) => {
+    const result = await triageQueue();
+    console.log(opts.json ? JSON.stringify(result, null, 2) : formatTriageQueue(result));
+    if (!result.ok) {
+      process.exitCode = 1;
+    }
+  });
 
 program
   .command("terminal")

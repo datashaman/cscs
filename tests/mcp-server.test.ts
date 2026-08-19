@@ -11,6 +11,8 @@ const TOOL_NAMES = [
   "claim_paths",
   "checkpoint_change",
   "attach_evidence",
+  "add_dependency",
+  "remove_dependency",
   "submit_change",
 ] as const;
 
@@ -52,6 +54,20 @@ function createService(): CoordinationService {
       conditions: [],
       errors: [],
     })),
+    addDependency: vi.fn(async ({ repoPath, id, dependsOn }) => ({
+      ok: true,
+      repoPath,
+      id,
+      dependsOn,
+      errors: [],
+    })),
+    removeDependency: vi.fn(async ({ repoPath, id, dependsOn }) => ({
+      ok: true,
+      repoPath,
+      id,
+      dependsOn,
+      errors: [],
+    })),
   };
 }
 
@@ -76,7 +92,7 @@ describe("MCP server", () => {
     return { client, service };
   }
 
-  it("exposes exactly the six dedicated lifecycle tools with metadata", async () => {
+  it("exposes exactly the eight dedicated lifecycle tools with metadata", async () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
 
@@ -119,6 +135,16 @@ describe("MCP server", () => {
       "outcome",
       "method",
     ]);
+    expect(byName.add_dependency.inputSchema.required).toEqual([
+      "repoPath",
+      "id",
+      "dependsOn",
+    ]);
+    expect(byName.remove_dependency.inputSchema.required).toEqual([
+      "repoPath",
+      "id",
+      "dependsOn",
+    ]);
     expect(byName.submit_change.inputSchema.required).toEqual(["repoPath", "id"]);
 
     const evidenceProperties = byName.attach_evidence.inputSchema.properties as Record<
@@ -153,6 +179,8 @@ describe("MCP server", () => {
       "claim_paths",
       "checkpoint_change",
       "attach_evidence",
+      "add_dependency",
+      "remove_dependency",
     ]) {
       expect(byName[name].annotations).toEqual({
         readOnlyHint: false,
@@ -215,6 +243,8 @@ describe("MCP server", () => {
       outcome: "passed",
       method: "npm test",
     }],
+    ["add_dependency", { repoPath: "/repo", id: "change-1", dependsOn: "change-0" }],
+    ["remove_dependency", { repoPath: "/repo", id: "change-1", dependsOn: "change-0" }],
     ["submit_change", { repoPath: "/repo", id: "change-1" }],
   ])("returns the affected ID and state summary from %s", async (name, args) => {
     const { client } = await connect();

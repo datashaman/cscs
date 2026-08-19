@@ -123,14 +123,42 @@ Early-stage POC. Implemented so far:
   Every response for a known change set also includes the same rich
   reviewer-oriented `summary` used by `inspect` (intent, claims, checkpoint
   history, evidence freshness, dependencies, and conflicts); terminal output
-  renders it under `Review summary:`. New changes currently start with an
-  empty dependency list because dependency mutation is not yet a lifecycle
-  action in this POC. On approval, the latest checkpoint is exported as the
+  renders it under `Review summary:`. New changes start with an empty
+  dependency list; see `add-dependency`/`remove-dependency` below to declare
+  or undo one. On approval, the latest checkpoint is exported as the
   Git branch `refs/heads/cscs/changes/<change-set-id>`, which can be inspected
   with ordinary commands such as `git log cscs/changes/<change-set-id>` and
   `git show cscs/changes/<change-set-id>`. The adapter checks `jj --version`
   and uses `jj bookmark set` on Jujutsu 0.22+ or the former `jj branch set`
   syntax on older installations, then runs `jj git export`.
+- `cscs add-dependency <path> <id> <dependsOn>` — declares that change set
+  `<id>` depends on change set `<dependsOn>` (e.g. an expert's fix depends on
+  the noob-agent change set it's unblocking). Rejects a change set depending
+  on itself, an unknown `<id>` or `<dependsOn>` (with known ids listed), and
+  declaring the same dependency twice. Persisted dependencies show up in the
+  `dependencies` field of `inspect`/`show-change`/`submit-change`'s reviewer
+  summary.
+- `cscs remove-dependency <path> <id> <dependsOn>` — undoes a dependency
+  declared in error. Rejects an unknown `<id>`, and rejects removing a
+  dependency that was never declared (reporting the change set's current
+  dependencies, if any).
+- `cscs track-repo <path>` — registers a repository already initialized with
+  `cscs init` in a global registry (`~/.cscs/registry.json`, independent of
+  any single repo's `.cscs/` directory) so it appears in `cscs triage`.
+  Rejects a path that doesn't exist or hasn't been `cscs init`-ed yet.
+  Idempotent — tracking an already-tracked repo is a no-op.
+- `cscs untrack-repo <path>` — removes a repository from the registry.
+  Always succeeds, even for a path that was never tracked or no longer
+  exists on disk (untracking a deleted repo is a valid, common case).
+- `cscs triage [--json]` — for an expert triaging escalations across many
+  independently `cscs init`-ed repos, aggregates every active change set
+  from every tracked repository into one queue, each entry tagged with its
+  `repoPath` and sorted with blocking-submission change sets first, then
+  advisory-only ones, then fully clean ones — reusing the same
+  `evaluateSubmissionEligibility` gate `submit-change` uses, so triage
+  priority never drifts from actual submission behavior. A repo that is
+  tracked but currently unreachable (e.g. deleted, or never `cscs init`-ed)
+  is reported in `unreachableRepos` without failing the rest of the queue.
 
 ### Submission policy
 
@@ -189,10 +217,13 @@ available keyboard actions. Use arrow keys or `j`/`k` to select, `s` to submit,
 itself.
 
 For coding agents, start the local stdio MCP server with `npm run mcp`. It
-exposes exactly six lifecycle tools: `inspect_change_state`, `begin_change`,
-`claim_paths`, `checkpoint_change`, `attach_evidence`, and `submit_change`.
-Each tool validates its own focused input before calling the same
-`CoordinationService` used by the interactive terminal.
+exposes exactly eight lifecycle tools: `inspect_change_state`,
+`begin_change`, `claim_paths`, `checkpoint_change`, `attach_evidence`,
+`add_dependency`, `remove_dependency`, and `submit_change`. Each tool
+validates its own focused input before calling the same
+`CoordinationService` used by the interactive terminal. (The cross-repo
+`track-repo`/`untrack-repo`/`triage` commands below are CLI-only — an
+expert's own tooling, not something a single-repo coding agent needs.)
 
 Mutation results are JSON text and always include `changeSetId` (or `null` if
 `begin_change` failed before creating one) plus a fresh `stateSummary` from the
@@ -223,6 +254,33 @@ The command recursively deletes exactly
 created by a successful submission. Running it when `.cscs/` is already absent
 is safe and succeeds without error. Run `npm run cli -- init <path>` afterward
 to initialize a fresh experiment.
+
+`.cscs/` is the complete *per-repo* deletion boundary, with one deliberate
+exception: `track-repo`/`untrack-repo`/`triage` (see "Cross-repo triage"
+below) store a small registry file outside any single repo, at
+`~/.cscs/registry.json`. Deleting a repo's `.cscs/` does not untrack it from
+that registry — run `cscs untrack-repo <path>` first, or delete
+`~/.cscs/registry.json` to clear every tracked repo at once.
+
+## Cross-repo triage
+
+An expert overseeing many independently `cscs init`-ed repositories (e.g.
+several noob-agent projects) doesn't want to run `cscs inspect` on each one
+from cold. `track-repo`/`untrack-repo`/`triage` add a small global registry,
+separate from any single repo's `.cscs/`, for that purpose:
+
+```sh
+npm run cli -- track-repo /path/to/repo-a
+npm run cli -- track-repo /path/to/repo-b
+npm run cli -- triage
+```
+
+`cscs triage` aggregates the active change sets across every tracked repo
+into one priority-sorted queue (blocking first, then advisory, then clean),
+tagging each entry with the `repoPath` it came from, and reports any tracked
+repo it couldn't reach without failing the rest of the queue. Untrack a repo
+with `cscs untrack-repo /path/to/repo-a` at any time; it's safe to call even
+if the repo was already removed from disk.
 
 ## Return to plain Git or Jujutsu
 

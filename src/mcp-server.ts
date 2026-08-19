@@ -278,6 +278,64 @@ export function createMcpServer(
   );
 
   server.registerTool(
+    "add_dependency",
+    {
+      title: "Add Dependency",
+      description:
+        "Declare that a change set depends on another change set (e.g. a fix that unblocks a stuck change).",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.object({
+        repoPath,
+        id: changeSetId.describe("The change set that has the dependency."),
+        dependsOn: changeSetId.describe(
+          "The change-set ID being depended on.",
+        ),
+      }).strict(),
+    },
+    async (input) =>
+      mutationResult(
+        service,
+        () => service.addDependency(input),
+        input.repoPath,
+        input.id,
+      ),
+  );
+
+  server.registerTool(
+    "remove_dependency",
+    {
+      title: "Remove Dependency",
+      description:
+        "Undo a previously declared dependency between two change sets.",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.object({
+        repoPath,
+        id: changeSetId.describe("The change set the dependency was declared on."),
+        dependsOn: changeSetId.describe(
+          "The depended-on change-set ID to remove.",
+        ),
+      }).strict(),
+    },
+    async (input) =>
+      mutationResult(
+        service,
+        () => service.removeDependency(input),
+        input.repoPath,
+        input.id,
+      ),
+  );
+
+  server.registerTool(
     "submit_change",
     {
       title: "Submit Change",

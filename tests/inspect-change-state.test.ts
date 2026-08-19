@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { attachEvidence } from "../src/commands/attach-evidence.js";
+import { addDependencyCommand } from "../src/commands/add-dependency.js";
 import { claimPaths } from "../src/commands/claim-paths.js";
 import { beginChange } from "../src/commands/begin-change.js";
 import { checkpointChange } from "../src/commands/checkpoint-change.js";
@@ -15,7 +16,6 @@ import {
   inspectChangeState,
 } from "../src/commands/inspect-change-state.js";
 import { coordinationService } from "../src/coordination-service.js";
-import { loadChangeSets, saveChangeSets } from "../src/store.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -181,11 +181,11 @@ describe("inspectChangeState", () => {
       output: "12 passed",
     });
 
-    const stored = await loadChangeSets(repoPath);
-    stored.find((changeSet) => changeSet.id === reviewedId)!.dependencies = [
-      dependency.changeSet!.id,
-    ];
-    await saveChangeSets(repoPath, stored);
+    await addDependencyCommand({
+      repoPath,
+      id: reviewedId,
+      dependsOn: dependency.changeSet!.id,
+    });
 
     const result = await inspectChangeState({ repoPath });
     const summary = result.summaries.find((item) => item.id === reviewedId)!;

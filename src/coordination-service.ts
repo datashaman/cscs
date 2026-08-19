@@ -25,6 +25,16 @@ import {
   type SubmissionCondition,
   type SubmitChangeResult,
 } from "./commands/submit-change.js";
+import {
+  addDependencyCommand,
+  type AddDependencyOptions,
+  type AddDependencyResult,
+} from "./commands/add-dependency.js";
+import {
+  removeDependencyCommand,
+  type RemoveDependencyOptions,
+  type RemoveDependencyResult,
+} from "./commands/remove-dependency.js";
 import type { OverlapRecord } from "./claims.js";
 import type { ChangeSetReviewSummary } from "./review-summary.js";
 
@@ -53,6 +63,10 @@ export interface CoordinationService {
   checkpoint(options: CheckpointChangeOptions): Promise<CheckpointChangeResult>;
   attachEvidence(options: AttachEvidenceOptions): Promise<AttachEvidenceResult>;
   submit(repoPath: string, id: string): Promise<SubmitChangeResult>;
+  addDependency(options: AddDependencyOptions): Promise<AddDependencyResult>;
+  removeDependency(
+    options: RemoveDependencyOptions,
+  ): Promise<RemoveDependencyResult>;
 }
 
 /** Canonical application boundary shared by terminal and future MCP adapters. */
@@ -111,5 +125,13 @@ export const coordinationService: CoordinationService = {
 
   submit(repoPath, id) {
     return submitChange({ repoPath, id });
+  },
+
+  addDependency(options) {
+    return addDependencyCommand(options);
+  },
+
+  removeDependency(options) {
+    return removeDependencyCommand(options);
   },
 };
